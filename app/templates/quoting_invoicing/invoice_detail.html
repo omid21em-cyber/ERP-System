@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block title %}فاکتور {{ invoice.invoice_number }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>فاکتور <code>{{ invoice.invoice_number }}</code> — {{ invoice.title }}</h2>
+        <p style="margin-top:4px;">
+            <span class="badge badge-info">وضعیت: {{ status_labels.get(invoice.status, invoice.status) }}</span>
+            {% if invoice.project %}
+                <span class="badge badge-info">پروژه: <a href="{{ url_for('projects.overview', project_id=invoice.project.id) }}" style="color:inherit;">{{ invoice.project.code }} - {{ invoice.project.contact_name }}</a></span>
+            {% endif %}
+            {% if invoice.quote %}
+                <span class="badge badge-info">پیش‌فاکتور مرجع: <a href="{{ url_for('quoting_invoicing.quote_detail', quote_id=invoice.quote.id) }}" style="color:inherit;">{{ invoice.quote.quote_number }}</a></span>
+            {% endif %}
+            <span class="badge badge-info">تاریخ صدور: {{ invoice.issue_date | jalali }}</span>
+        </p>
+    </div>
+    <div style="display:flex; gap:8px;">
+        {% if invoice.status == 'draft' and current_user.has_permission('invoices.issue') %}
+        <form method="POST" action="{{ url_for('quoting_invoicing.issue_draft_invoice', invoice_id=invoice.id) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-primary">صدور نهایی فاکتور</button>
+        </form>
+        {% endif %}
+        <a href="{{ url_for('quoting_invoicing.index', tab='invoices') }}" class="btn btn-secondary">بازگشت به فهرست فاکتورها</a>
+    </div>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">جمع کل فاکتور</div>
+        <div class="card-body"><h3>{{ "{:,.0f}".format(invoice.total_amount) }}</h3></div>
+    </div>
+    <div class="card">
+        <div class="card-header">مبلغ پرداخت‌شده</div>
+        <div class="card-body"><h3 style="color:#15803d;">{{ "{:,.0f}".format(invoice.paid_amount) }}</h3></div>
+    </div>
+    <div class="card">
+        <div class="card-header">مانده قابل پرداخت</div>
+        <div class="card-body"><h3 style="color:#b91c1c;">{{ "{:,.0f}".format(invoice.balance_due) }}</h3></div>
+    </div>
+    <div class="card">
+        <div class="card-header">جزئیات مالیات و تخفیف</div>
+        <div class="card-body">
+            <div style="font-size:13px;">جمع اقلام: <strong>{{ "{:,.0f}".format(invoice.subtotal_amount) }}</strong></div>
+            <div style="font-size:13px;">تخفیف: <strong>{{ "{:,.0f}".format(invoice.discount_amount) }}</strong></div>
+            <div style="font-size:13px;">مالیات ({{ invoice.tax_rate }}%): <strong>{{ "{:,.0f}".format(invoice.tax_amount) }}</strong></div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">اقلام فاکتور ({{ items|length }})</div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>نام قلم</th>
+                        <th>توضیحات</th>
+                        <th>مقدار</th>
+                        <th>واحد</th>
+                        <th>قیمت واحد</th>
+                        <th>تخفیف ردیف</th>
+                        <th>جمع ردیف</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for it in items %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td><strong>{{ it.item_name }}</strong></td>
+                        <td>{{ it.description or '—' }}</td>
+                        <td>{{ it.quantity }}</td>
+                        <td>{{ it.unit_label }}</td>
+                        <td>{{ "{:,.0f}".format(it.unit_price) }}</td>
+                        <td>{{ "{:,.0f}".format(it.item_discount) }}</td>
+                        <td><strong>{{ "{:,.0f}".format(it.line_total) }}</strong></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" style="text-align:center;">قلمی ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">ثبت و تاریخچه پرداخت‌های فاکتور ({{ payments|length }})</div>
+    <div class="card-body">
+        {% if invoice.status != 'cancelled' and invoice.balance_due > 0 and current_user.has_permission('payments.record') %}
+        <form method="POST" action="{{ url_for('quoting_invoicing.add_payment', invoice_id=invoice.id) }}" class="filter-bar">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="text" name="amount" placeholder="مبلغ پرداخت (مانده: {{ "{:,.0f}".format(invoice.balance_due) }})" required style="min-width: 190px;">
+            <select name="payment_method">
+                {% for k, v in payment_method_labels.items() %}
+                    <option value="{{ k }}">{{ v }}</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="reference_code" placeholder="شماره پیگیری / فیش / چک">
+            <input type="datetime-local" name="payment_date">
+            <input type="text" name="notes" placeholder="توضیحات پرداخت">
+            <button type="submit" class="btn btn-sm btn-primary">+ ثبت پرداخت</button>
+        </form>
+        {% endif %}
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>مبلغ</th>
+                        <th>روش پرداخت</th>
+                        <th>کد پیگیری / مرجع</th>
+                        <th>تاریخ پرداخت</th>
+                        <th>ثبت‌کننده</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in payments %}
+                    <tr>
+                        <td><code>{{ p.id }}</code></td>
+                        <td><strong>{{ "{:,.0f}".format(p.amount) }}</strong></td>
+                        <td>{{ payment_method_labels.get(p.payment_method, p.payment_method) }}</td>
+                        <td>{{ p.reference_code or '—' }}</td>
+                        <td>{{ p.payment_date | jalali }}</td>
+                        <td>{{ p.received_by.full_name if p.received_by else '—' }}</td>
+                        <td>
+                            {% if p.is_voided %}
+                                <span class="badge badge-danger">ابطال‌شده</span>
+                            {% else %}
+                                <span class="badge badge-success">ثبت‌شده</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if not p.is_voided and current_user.has_permission('payments.record') %}
+                            <form method="POST" action="{{ url_for('quoting_invoicing.void_payment', invoice_id=invoice.id, payment_id=p.id) }}" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('ابطال این پرداخت؟')">ابطال</button>
+                            </form>
+                            {% else %}—{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" style="text-align:center;">هنوز پرداختی برای این فاکتور ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

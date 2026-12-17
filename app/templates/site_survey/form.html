@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}ثبت گزارش بازدید و کارشناسی محل{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>ثبت گزارش جدید بازدید و کارشناسی محل</h2>
+    <a href="{{ url_for('site_survey.list_surveys') }}" class="btn btn-secondary">بازگشت به فهرست</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>پروژه مرتبط *</label>
+                    <select name="project_id" required>
+                        <option value="">انتخاب پروژه...</option>
+                        {% for p in projects %}
+                            <option value="{{ p.id }}" {% if preselected_project_id == p.id|string %}selected{% endif %}>{{ p.code }} — {{ p.title }} ({{ p.contact_name }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>کارشناس بازدید</label>
+                    <select name="surveyor_id">
+                        {% for u in users %}
+                            <option value="{{ u.id }}" {% if u.id == current_user.id %}selected{% endif %}>{{ u.full_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>تاریخ و ساعت بازدید</label>
+                    <input type="datetime-local" name="survey_date">
+                </div>
+                <div class="form-group">
+                    <label>وظیفه / پیگیری مرتبط (اختیاری)</label>
+                    <select name="task_id">
+                        <option value="">بدون پیوند به وظیفه</option>
+                        {% for t in tasks %}
+                            <option value="{{ t.id }}">#{{ t.id }} — {{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>برآورد ظرفیت / توان / بار فنی</label>
+                    <input type="text" name="estimated_capacity" placeholder="مثلاً ۱۰ کیلووات / انشعاب سه‌فاز ۶۳ آمپر">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>وضعیت محل، دسترسی، فضا و شرایط محیطی</label>
+                <textarea name="site_condition" rows="2" placeholder="وضعیت دسترسی، ابعاد محل نصب، شرایط تابلو برق، سقف/بام و..."></textarea>
+            </div>
+
+            <div class="form-group">
+                <label>شرح فنی کارشناسی و اندازه‌گیری‌ها</label>
+                <textarea name="technical_notes" rows="3" placeholder="جزئیات فنی، ولتاژ/جریان، مسیر کابل‌کشی، موانع اجرایی..."></textarea>
+            </div>
+
+            <div class="form-group">
+                <label>جمع‌بندی کارشناسی و توصیه‌های اجرایی</label>
+                <textarea name="summary_findings" rows="2" placeholder="جمع‌بندی نهایی کارشناس بازدید..."></textarea>
+            </div>
+
+            <hr style="margin: 16px 0; border: none; border-top: 1px solid var(--border-color);">
+            <h4 style="margin-bottom: 10px;">قلم اولیه تجهیزات / اقلام پیشنهادی (اختیاری)</h4>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>انتخاب از کاتالوگ</label>
+                    <select name="initial_catalog_item_id">
+                        <option value="">— انتخاب دستی قلم زیر —</option>
+                        {% for ci in catalog_items %}
+                            <option value="{{ ci.id }}">{{ ci.code }} — {{ ci.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>نام قلم / تجهیز</label>
+                    <input type="text" name="initial_item_name" placeholder="مثلاً کابل آرمرده ۴×۱۶">
+                </div>
+                <div class="form-group">
+                    <label>مقدار</label>
+                    <input type="number" step="0.01" name="initial_qty" value="1">
+                </div>
+                <div class="form-group">
+                    <label>واحد</label>
+                    <input type="text" name="initial_unit" value="عدد">
+                </div>
+            </div>
+
+            <hr style="margin: 16px 0; border: none; border-top: 1px solid var(--border-color);">
+            <h4 style="margin-bottom: 10px;">پیوست تصویر یا فایل بازدید (اختیاری)</h4>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>فایل پیوست</label>
+                    <input type="file" name="attachment">
+                </div>
+                <div class="form-group">
+                    <label>عنوان / توضیح پیوست</label>
+                    <input type="text" name="attachment_caption" placeholder="مثلاً عکس تابلو برق اصلی">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="checkbox-item" style="display:inline-flex;">
+                    <input type="checkbox" name="submit_for_review" value="1">
+                    <span>ارسال فوری گزارش برای بررسی و تایید پس از ثبت</span>
+                </label>
+            </div>
+
+            <button type="submit" class="btn btn-primary">ثبت گزارش بازدید</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

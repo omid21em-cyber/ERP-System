@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}وضعیت فنی و عملیات سیستم{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>مرکز وضعیت فنی، سلامت سیستم و پشتیبان‌گیری (Phase 9 Ops)</h2>
+        <p style="color: var(--text-muted);">پایداری دیتابیس، فضای ذخیره‌سازی، آمار موجودیت‌ها و پشتیبان‌گیری از فایل‌ها</p>
+    </div>
+    <div style="display:flex; gap:8px;">
+        <a href="{{ url_for('ops.health_check') }}" target="_blank" class="btn btn-secondary">بررسی JSON (/ops/health)</a>
+        {% if current_user.has_permission('ops.manage') %}
+        <form method="POST" action="{{ url_for('ops.make_backup') }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-primary">+ ایجاد نسخه پشتیبان Storage</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">وضعیت دیتابیس</div>
+        <div class="card-body">
+            {% if diag.db_health.ok %}
+                <span class="badge badge-success">سالم ({{ diag.db_health.backend }})</span>
+            {% else %}
+                <span class="badge badge-danger">ناموفق</span>
+            {% endif %}
+            <p style="margin-top:8px; font-size:13px;">{{ diag.db_health.message }}</p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">فضای ذخیره‌سازی و فایل‌ها</div>
+        <div class="card-body">
+            {% if diag.storage_health.ok %}
+                <span class="badge badge-success">قابل نوشتن</span>
+            {% else %}
+                <span class="badge badge-danger">عدم دسترسی نوشتن</span>
+            {% endif %}
+            {% if diag.storage_health.disk_usage %}
+                <p style="margin-top:8px; font-size:13px;">
+                    آزاد: <strong>{{ diag.storage_health.disk_usage.free_gb }} GB</strong> از {{ diag.storage_health.disk_usage.total_gb }} GB
+                    ({{ diag.storage_health.disk_usage.used_percent }}% مصرف‌شده)
+                </p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">پیکربندی امنیتی و محیط</div>
+        <div class="card-body" style="font-size:13px;">
+            <div>محیط: <strong>{{ diag.env_checks.env_name }}</strong> | نسخه: <code>{{ diag.env_checks.app_version }}</code></div>
+            <div style="margin-top:4px;">
+                SECRET_KEY سفارشی:
+                {% if diag.env_checks.secret_key_customized %}
+                    <span class="badge badge-success">تنظیم‌شده</span>
+                {% else %}
+                    <span class="badge badge-warning">پیش‌فرض توسعه</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">آمار کلی رکوردها</div>
+        <div class="card-body" style="font-size:13px;">
+            <div>پروژه‌ها: <strong>{{ diag.counts.get('projects', 0) }}</strong> | وظایف: <strong>{{ diag.counts.get('tasks', 0) }}</strong></div>
+            <div>پیش‌فاکتورها: <strong>{{ diag.counts.get('quotes', 0) }}</strong> | فاکتورها: <strong>{{ diag.counts.get('invoices', 0) }}</strong></div>
+            <div>انبارها: <strong>{{ diag.counts.get('warehouses', 0) }}</strong> | حواله‌ها: <strong>{{ diag.counts.get('movements', 0) }}</strong></div>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top: 16px;">
+    <div class="card-header">نسخه‌های پشتیبان ذخیره‌سازی فایل‌ها ({{ backups|length }})</div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>نام فایل</th>
+                        <th>حجم</th>
+                        <th>تاریخ ایجاد (UTC)</th>
+                        <th>دانلود</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in backups %}
+                    <tr>
+                        <td><code>{{ b.filename }}</code></td>
+                        <td>{{ b.size_kb }} KB</td>
+                        <td>{{ b.modified_at | jalali }}</td>
+                        <td>
+                            {% if current_user.has_permission('ops.manage') %}
+                                <a href="{{ url_for('ops.download_backup', filename=b.filename) }}" class="btn btn-sm btn-secondary">دانلود ZIP</a>
+                            {% else %}—{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" style="text-align:center;">هنوز نسخه پشتیبانی ایجاد نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

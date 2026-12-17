@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}پیش‌فاکتور، فاکتور و پرداخت‌ها{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>ماژول پیش‌فاکتور و فاکتور (Quoting & Invoicing)</h2>
+        <p style="color: var(--text-muted);">مدیریت پیش‌فاکتورها، گردش کار تایید، صدور فاکتور و ثبت پرداخت‌های مشتری</p>
+    </div>
+    {% if current_user.has_permission('quoting.create') %}
+    <a href="{{ url_for('quoting_invoicing.create_quote') }}" class="btn btn-primary">+ ایجاد پیش‌فاکتور جدید</a>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div style="display:flex; gap:8px;">
+            <a href="{{ url_for('quoting_invoicing.index', tab='quotes') }}" class="btn btn-sm {% if active_tab == 'quotes' %}btn-primary{% else %}btn-secondary{% endif %}">
+                پیش‌فاکتورها ({{ quotes|length }})
+            </a>
+            <a href="{{ url_for('quoting_invoicing.index', tab='invoices') }}" class="btn btn-sm {% if active_tab == 'invoices' %}btn-primary{% else %}btn-secondary{% endif %}">
+                فاکتورها و پرداخت‌ها ({{ invoices|length }})
+            </a>
+        </div>
+    </div>
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('quoting_invoicing.index') }}" class="filter-bar">
+            <input type="hidden" name="tab" value="{{ active_tab }}">
+            <input type="text" name="q" value="{{ filters.q }}" placeholder="جستجو در شماره سند، عنوان، پروژه یا مخاطب...">
+            <select name="project_id">
+                <option value="">همه پروژه‌ها</option>
+                {% for p in projects %}
+                    <option value="{{ p.id }}" {% if filters.project_id == p.id|string %}selected{% endif %}>{{ p.code }} - {{ p.title }}</option>
+                {% endfor %}
+            </select>
+            {% if active_tab == 'quotes' %}
+            <select name="status">
+                <option value="">همه وضعیت‌های پیش‌فاکتور</option>
+                {% for k, v in quote_status_labels.items() %}
+                    <option value="{{ k }}" {% if filters.status == k %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            {% else %}
+            <select name="status">
+                <option value="">همه وضعیت‌های فاکتور</option>
+                {% for k, v in invoice_status_labels.items() %}
+                    <option value="{{ k }}" {% if filters.status == k %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            <button type="submit" class="btn btn-sm btn-primary">اعمال فیلتر</button>
+            <a href="{{ url_for('quoting_invoicing.index', tab=active_tab) }}" class="btn btn-sm btn-secondary">پاک کردن</a>
+        </form>
+
+        {% if active_tab == 'quotes' %}
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>شماره پیش‌فاکتور</th>
+                        <th>عنوان</th>
+                        <th>پروژه</th>
+                        <th>تاریخ صدور</th>
+                        <th>مبلغ کل قابل پرداخت</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for q in quotes %}
+                    <tr>
+                        <td><code>{{ q.quote_number }}</code></td>
+                        <td><strong>{{ q.title }}</strong></td>
+                        <td>
+                            {% if q.project %}
+                                <a href="{{ url_for('projects.overview', project_id=q.project.id) }}">{{ q.project.code }} - {{ q.project.contact_name }}</a>
+                            {% else %}—{% endif %}
+                        </td>
+                        <td>{{ q.issue_date | jalali }}</td>
+                        <td><strong>{{ "{:,.0f}".format(q.total_amount) }}</strong></td>
+                        <td>
+                            {% if q.status == 'approved' or q.status == 'converted' %}
+                                <span class="badge badge-success">{{ quote_status_labels.get(q.status, q.status) }}</span>
+                            {% elif q.status == 'pending_approval' %}
+                                <span class="badge badge-warning">{{ quote_status_labels.get(q.status, q.status) }}</span>
+                            {% elif q.status == 'rejected' or q.status == 'cancelled' %}
+                                <span class="badge badge-danger">{{ quote_status_labels.get(q.status, q.status) }}</span>
+                            {% else %}
+                                <span class="badge badge-info">{{ quote_status_labels.get(q.status, q.status) }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ url_for('quoting_invoicing.quote_detail', quote_id=q.id) }}" class="btn btn-sm btn-secondary">جزئیات و گردش کار</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" style="text-align:center;">هیچ پیش‌فاکتوری یافت نشد.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>شماره فاکتور</th>
+                        <th>عنوان</th>
+                        <th>پروژه</th>
+                        <th>جمع کل فاکتور</th>
+                        <th>پرداخت‌شده</th>
+                        <th>مانده بدهی</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inv in invoices %}
+                    <tr>
+                        <td><code>{{ inv.invoice_number }}</code></td>
+                        <td><strong>{{ inv.title }}</strong></td>
+                        <td>
+                            {% if inv.project %}
+                                <a href="{{ url_for('projects.overview', project_id=inv.project.id) }}">{{ inv.project.code }} - {{ inv.project.contact_name }}</a>
+                            {% else %}—{% endif %}
+                        </td>
+                        <td><strong>{{ "{:,.0f}".format(inv.total_amount) }}</strong></td>
+                        <td>{{ "{:,.0f}".format(inv.paid_amount) }}</td>
+                        <td><strong>{{ "{:,.0f}".format(inv.balance_due) }}</strong></td>
+                        <td>
+                            {% if inv.status == 'paid' %}
+                                <span class="badge badge-success">{{ invoice_status_labels.get(inv.status, inv.status) }}</span>
+                            {% elif inv.status == 'partially_paid' %}
+                                <span class="badge badge-warning">{{ invoice_status_labels.get(inv.status, inv.status) }}</span>
+                            {% elif inv.status == 'cancelled' %}
+                                <span class="badge badge-danger">{{ invoice_status_labels.get(inv.status, inv.status) }}</span>
+                            {% else %}
+                                <span class="badge badge-info">{{ invoice_status_labels.get(inv.status, inv.status) }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ url_for('quoting_invoicing.invoice_detail', invoice_id=inv.id) }}" class="btn btn-sm btn-secondary">فاکتور و پرداخت‌ها</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" style="text-align:center;">هیچ فاکتوری ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,489 @@
+{% extends "base.html" %}
+{% block title %}نمای کلی پروژه {{ project.code }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>{{ project.title }} <small>(<code>{{ project.code }}</code>)</small></h2>
+        <p style="margin-top:4px;">
+            <span class="badge badge-info">وضعیت: {{ status_labels.get(project.status, project.status) }}</span>
+            <span class="badge badge-info">مرحله: {{ stage_labels.get(project.stage, project.stage) }}</span>
+            {% if project.health == 'green' %}
+                <span class="badge badge-success">سلامت: {{ health_labels['green'] }}</span>
+            {% elif project.health == 'yellow' %}
+                <span class="badge badge-warning">سلامت: {{ health_labels['yellow'] }}</span>
+            {% else %}
+                <span class="badge badge-danger">سلامت: {{ health_labels['red'] }}</span>
+            {% endif %}
+            <span class="badge badge-info">مسئول فعلی: {{ project.owner.full_name if project.owner else 'تعیین‌نشده' }}</span>
+        </p>
+    </div>
+    <a href="{{ url_for('projects.list_projects') }}" class="btn btn-secondary">بازگشت به فهرست پروژه‌ها</a>
+</div>
+
+<div class="card" style="margin-bottom: 16px;">
+    <div class="card-header">وضعیت محاسبه‌شده و دلایل سلامت پروژه (Computed State & Health Reasons)</div>
+    <div class="card-body">
+        <ul>
+            {% for r in health_reasons %}
+                <li>{{ r }}</li>
+            {% endfor %}
+        </ul>
+        <small>آخرین ارزیابی خودکار: {{ project.last_state_evaluated_at | jalali }}</small>
+    </div>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">کارت اطلاعات هویتی و وضعیت</div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('projects.update_card', project_id=project.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="card_section" value="identity">
+
+                <div class="form-group">
+                    <label>عنوان پروژه</label>
+                    <input type="text" name="title" value="{{ project.title }}" required>
+                </div>
+                <div class="form-group">
+                    <label>نوع طرف حساب</label>
+                    <select name="client_type">
+                        <option value="lead" {% if project.client_type == 'lead' %}selected{% endif %}>لید / سرنخ</option>
+                        <option value="customer" {% if project.client_type == 'customer' %}selected{% endif %}>مشتری قطعی</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>وضعیت پروژه</label>
+                    <select name="status">
+                        {% for k, v in status_labels.items() %}
+                            <option value="{{ k }}" {% if project.status == k %}selected{% endif %}>{{ v }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>نام مخاطب</label>
+                    <input type="text" name="contact_name" value="{{ project.contact_name }}" required>
+                </div>
+                <div class="form-group">
+                    <label>موبایل</label>
+                    <input type="text" name="mobile" value="{{ project.mobile }}" required>
+                </div>
+                <div class="form-group">
+                    <label>تلفن ثابت</label>
+                    <input type="text" name="phone" value="{{ project.phone or '' }}">
+                </div>
+                <div class="form-group">
+                    <label>ایمیل</label>
+                    <input type="email" name="email" value="{{ project.email or '' }}">
+                </div>
+                {% if current_user.has_permission('projects.edit') %}
+                <button type="submit" class="btn btn-sm btn-primary">ذخیره کارت هویتی</button>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">کارت شناسه قبض برق و موقعیت جغرافیایی</div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('projects.update_card', project_id=project.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="card_section" value="location_bill">
+
+                <div class="form-group">
+                    <label>شناسه قبض برق (یکتا)</label>
+                    <input type="text" name="electricity_bill_id" value="{{ project.electricity_bill_id or '' }}">
+                </div>
+                <div class="form-group">
+                    <label>استان</label>
+                    <select name="province_id">
+                        <option value="">انتخاب استان</option>
+                        {% for p in provinces %}
+                            <option value="{{ p.id }}" {% if project.province_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>منطقه / شهرستان</label>
+                    <select name="district_id">
+                        <option value="">انتخاب منطقه</option>
+                        {% for d in districts %}
+                            <option value="{{ d.id }}" {% if project.district_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>افزودن سریع منطقه جدید</label>
+                    <input type="text" name="quick_district_name" placeholder="نام منطقه جدید در استان">
+                </div>
+                <div class="form-group">
+                    <label>نشانی</label>
+                    <textarea name="address" rows="2">{{ project.address or '' }}</textarea>
+                </div>
+                {% if current_user.has_permission('projects.edit') %}
+                <button type="submit" class="btn btn-sm btn-primary">ذخیره موقعیت و قبض برق</button>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">کارت طبقه‌بندی، برچسب‌ها و یادداشت</div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('projects.update_card', project_id=project.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="card_section" value="classification_notes">
+
+                <div class="form-group">
+                    <label>نوع فعالیت</label>
+                    <select name="activity_type_id">
+                        <option value="">انتخاب کنید</option>
+                        {% for a in activity_types %}
+                            <option value="{{ a.id }}" {% if project.activity_type_id == a.id %}selected{% endif %}>{{ a.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>صنف</label>
+                    <select name="guild_id">
+                        <option value="">انتخاب کنید</option>
+                        {% for g in guilds %}
+                            <option value="{{ g.id }}" {% if project.guild_id == g.id %}selected{% endif %}>{{ g.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>منبع ورود</label>
+                    <select name="lead_source_id">
+                        <option value="">انتخاب کنید</option>
+                        {% for ls in lead_sources %}
+                            <option value="{{ ls.id }}" {% if project.lead_source_id == ls.id %}selected{% endif %}>{{ ls.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>معرف / همکار / واسطه</label>
+                    <select name="referrer_id">
+                        <option value="">بدون معرف</option>
+                        {% for r in referrers %}
+                            <option value="{{ r.id }}" {% if project.referrer_id == r.id %}selected{% endif %}>{{ r.full_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>برچسب‌ها</label>
+                    {% set active_tag_ids = project.tags | map(attribute='id') | list %}
+                    <div class="filter-bar">
+                        {% for t in tags %}
+                            <label class="checkbox-item">
+                                <input type="checkbox" name="tag_ids" value="{{ t.id }}" {% if t.id in active_tag_ids %}checked{% endif %}>
+                                <span>{{ t.name }}</span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>یادداشت‌ها</label>
+                    <textarea name="notes" rows="3">{{ project.notes or '' }}</textarea>
+                </div>
+                {% if current_user.has_permission('projects.edit') %}
+                <button type="submit" class="btn btn-sm btn-primary">ذخیره طبقه‌بندی و یادداشت</button>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+</div>
+
+
+<!-- Project Quotes & Invoices -->
+<div class="card" style="margin-top: 16px;">
+    <div class="card-header">
+        <span>پیش‌فاکتورها و فاکتورهای پروژه ({{ project_quotes|length }} پیش‌فاکتور / {{ project_invoices|length }} فاکتور)</span>
+        {% if current_user.has_permission('quoting.create') %}
+            <a href="{{ url_for('quoting_invoicing.create_quote', project_id=project.id) }}" class="btn btn-sm btn-primary">+ ایجاد پیش‌فاکتور جدید</a>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <h4 style="margin-bottom: 8px;">پیش‌فاکتورها</h4>
+        <div class="table-responsive" style="margin-bottom: 16px;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>شماره</th>
+                        <th>عنوان</th>
+                        <th>تاریخ</th>
+                        <th>مبلغ کل</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for q in project_quotes %}
+                    <tr>
+                        <td><code>{{ q.quote_number }}</code></td>
+                        <td>{{ q.title }}</td>
+                        <td>{{ q.issue_date | jalali }}</td>
+                        <td><strong>{{ "{:,.0f}".format(q.total_amount) }}</strong></td>
+                        <td><span class="badge badge-info">{{ quote_status_labels.get(q.status, q.status) }}</span></td>
+                        <td><a href="{{ url_for('quoting_invoicing.quote_detail', quote_id=q.id) }}" class="btn btn-sm btn-secondary">مشاهده</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" style="text-align:center;">پیش‌فاکتوری برای این پروژه ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <h4 style="margin-bottom: 8px;">فاکتورها و وضعیت پرداخت</h4>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>شماره فاکتور</th>
+                        <th>عنوان</th>
+                        <th>جمع کل</th>
+                        <th>پرداخت‌شده</th>
+                        <th>مانده بدهی</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inv in project_invoices %}
+                    <tr>
+                        <td><code>{{ inv.invoice_number }}</code></td>
+                        <td>{{ inv.title }}</td>
+                        <td><strong>{{ "{:,.0f}".format(inv.total_amount) }}</strong></td>
+                        <td>{{ "{:,.0f}".format(inv.paid_amount) }}</td>
+                        <td><strong>{{ "{:,.0f}".format(inv.balance_due) }}</strong></td>
+                        <td><span class="badge badge-info">{{ invoice_status_labels.get(inv.status, inv.status) }}</span></td>
+                        <td><a href="{{ url_for('quoting_invoicing.invoice_detail', invoice_id=inv.id) }}" class="btn btn-sm btn-secondary">فاکتور و پرداخت‌ها</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" style="text-align:center;">فاکتوری برای این پروژه صادر نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+
+<!-- Project Inventory Movements & Reservations -->
+<div class="card" style="margin-top: 16px;">
+    <div class="card-header">
+        <span>گردش انبار و رزرو اقلام پروژه ({{ project_movements|length }} حواله / {{ project_reservations|length }} رزرو)</span>
+        {% if current_user.has_permission('inventory.view') %}
+            <a href="{{ url_for('inventory.index', tab='movements', project_id=project.id) }}" class="btn btn-sm btn-secondary">مشاهده در ماژول انبار</a>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <h4 style="margin-bottom: 8px;">رزروهای موجودی پروژه</h4>
+        <div class="table-responsive" style="margin-bottom: 16px;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>شماره رزرو</th>
+                        <th>انبار</th>
+                        <th>کالا</th>
+                        <th>مقدار</th>
+                        <th>وضعیت</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rsv in project_reservations %}
+                    <tr>
+                        <td><code>{{ rsv.reservation_number }}</code></td>
+                        <td>{{ rsv.warehouse.code if rsv.warehouse else '—' }}</td>
+                        <td>{{ rsv.catalog_item.name if rsv.catalog_item else '—' }}</td>
+                        <td><strong>{{ rsv.quantity }}</strong></td>
+                        <td><span class="badge badge-info">{{ reservation_status_labels.get(rsv.status, rsv.status) }}</span></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" style="text-align:center;">رزروی برای این پروژه ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <h4 style="margin-bottom: 8px;">حواله‌های ثبت‌شده برای پروژه</h4>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>شماره حواله</th>
+                        <th>نوع</th>
+                        <th>انبار</th>
+                        <th>کالا</th>
+                        <th>مقدار</th>
+                        <th>تاریخ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mv in project_movements %}
+                    <tr>
+                        <td><code>{{ mv.movement_number }}</code></td>
+                        <td>{{ movement_type_labels.get(mv.movement_type, mv.movement_type) }}</td>
+                        <td>{{ mv.warehouse.code if mv.warehouse else '—' }}</td>
+                        <td>{{ mv.catalog_item.name if mv.catalog_item else '—' }}</td>
+                        <td><strong>{{ mv.quantity }}</strong></td>
+                        <td>{{ mv.movement_date | jalali }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" style="text-align:center;">حواله‌ای برای این پروژه ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Project Site Surveys -->
+<div class="card" style="margin-top: 16px;">
+    <div class="card-header">
+        <span>گزارش‌های بازدید و کارشناسی محل ({{ project_surveys|length }})</span>
+        {% if current_user.has_permission('site_survey.create') %}
+            <a href="{{ url_for('site_survey.create_survey', project_id=project.id) }}" class="btn btn-sm btn-primary">+ ثبت بازدید جدید برای این پروژه</a>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>کارشناس</th>
+                        <th>تاریخ بازدید</th>
+                        <th>ظرفیت / بار برآوردی</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in project_surveys %}
+                    <tr>
+                        <td><code>{{ s.id }}</code></td>
+                        <td>{{ s.surveyor.full_name if s.surveyor else '—' }}</td>
+                        <td>{{ s.survey_date | jalali }}</td>
+                        <td>{{ s.estimated_capacity or '—' }}</td>
+                        <td><span class="badge badge-info">{{ survey_status_labels.get(s.status, s.status) }}</span></td>
+                        <td><a href="{{ url_for('site_survey.detail', survey_id=s.id) }}" class="btn btn-sm btn-secondary">مشاهده</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" style="text-align:center;">هنوز گزارش بازدیدی برای این پروژه ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Project Tasks & Follow-ups -->
+<div class="card" style="margin-top: 16px;">
+    <div class="card-header">وظایف و پیگیری‌های پروژه ({{ project_tasks|length }})</div>
+    <div class="card-body">
+        {% if current_user.has_permission('tasks.create') %}
+        <form method="POST" action="{{ url_for('tasks.create_task') }}" class="filter-bar" style="margin-bottom: 14px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="project_id" value="{{ project.id }}">
+            <input type="hidden" name="return_to_project" value="1">
+            <input type="text" name="title" placeholder="عنوان وظیفه یا پیگیری جدید برای این پروژه..." required style="min-width: 240px;">
+            <select name="task_type">
+                {% for k, v in task_type_labels.items() %}
+                    <option value="{{ k }}">{{ v }}</option>
+                {% endfor %}
+            </select>
+            <select name="priority">
+                {% for k, v in task_priority_labels.items() %}
+                    <option value="{{ k }}" {% if k == 'medium' %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            <select name="assignee_id">
+                {% for u in users %}
+                    <option value="{{ u.id }}" {% if u.id == current_user.id %}selected{% endif %}>{{ u.full_name }}</option>
+                {% endfor %}
+            </select>
+            <input type="datetime-local" name="due_at">
+            <button type="submit" class="btn btn-sm btn-primary">+ افزودن وظیفه</button>
+        </form>
+        {% endif %}
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>عنوان</th>
+                        <th>نوع</th>
+                        <th>اولویت</th>
+                        <th>وضعیت</th>
+                        <th>مسئول</th>
+                        <th>سررسید</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in project_tasks %}
+                    <tr>
+                        <td><strong>{{ t.title }}</strong></td>
+                        <td>{{ task_type_labels.get(t.task_type, t.task_type) }}</td>
+                        <td>{{ task_priority_labels.get(t.priority, t.priority) }}</td>
+                        <td><span class="badge badge-info">{{ task_status_labels.get(t.status, t.status) }}</span></td>
+                        <td>{{ t.assignee.full_name if t.assignee else '—' }}</td>
+                        <td>{{ t.due_at | jalali if t.due_at else '—' }}</td>
+                        <td><a href="{{ url_for('tasks.detail', task_id=t.id) }}" class="btn btn-sm btn-secondary">مشاهده</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" style="text-align:center;">هنوز وظیفه‌ای برای این پروژه ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Ownership Transfer & History -->
+<div class="card" style="margin-top: 16px;">
+    <div class="card-header">انتقال مالکیت پروژه و تاریخچه تغییرات مالکیت</div>
+    <div class="card-body">
+        {% if current_user.has_permission('projects.transfer') %}
+        <form method="POST" action="{{ url_for('projects.transfer_owner', project_id=project.id) }}" class="filter-bar" style="margin-bottom: 16px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="to_user_id" required>
+                <option value="">انتخاب مسئول جدید...</option>
+                {% for u in users %}
+                    <option value="{{ u.id }}" {% if project.owner_id == u.id %}selected{% endif %}>{{ u.full_name }} ({{ u.username }})</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="reason" placeholder="دلیل انتقال مالکیت (الزامی)..." required style="min-width: 260px;">
+            <button type="submit" class="btn btn-sm btn-primary">ثبت انتقال مالکیت</button>
+        </form>
+        {% endif %}
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>تاریخ ثبت</th>
+                        <th>مسئول قبلی</th>
+                        <th>مسئول جدید</th>
+                        <th>دلیل انتقال</th>
+                        <th>ثبت‌کننده</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in project.ownership_history %}
+                    <tr>
+                        <td>{{ h.created_at | jalali }}</td>
+                        <td>{{ h.from_user.full_name if h.from_user else '—' }}</td>
+                        <td><strong>{{ h.to_user.full_name if h.to_user else '—' }}</strong></td>
+                        <td>{{ h.reason }}</td>
+                        <td>{{ h.changed_by.full_name if h.changed_by else 'سیستم' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" style="text-align:center;">هنوز انتقال مالکیتی برای این پروژه ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

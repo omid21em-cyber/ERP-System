@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}جزئیات وظیفه #{{ task.id }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>{{ task.title }} <small>(#{{ task.id }})</small></h2>
+        <p style="margin-top:4px;">
+            <span class="badge badge-info">نوع: {{ type_labels.get(task.task_type, task.task_type) }}</span>
+            <span class="badge badge-warning">اولویت: {{ priority_labels.get(task.priority, task.priority) }}</span>
+            <span class="badge badge-info">وضعیت: {{ status_labels.get(task.status, task.status) }}</span>
+            {% if overdue %}<span class="badge badge-danger">معوق‌شده</span>{% endif %}
+            {% if due_soon %}<span class="badge badge-warning">سررسید نزدیک (۲۴ ساعت)</span>{% endif %}
+        </p>
+    </div>
+    <a href="{{ url_for('tasks.list_tasks') }}" class="btn btn-secondary">بازگشت به فهرست وظایف</a>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">اطلاعات تکمیلی و پیوند پروژه</div>
+        <div class="card-body">
+            <p><strong>مسئول فعلی:</strong> {{ task.assignee.full_name if task.assignee else 'تعیین‌نشده' }}</p>
+            <p><strong>ایجادکننده:</strong> {{ task.creator.full_name if task.creator else 'سیستم' }}</p>
+            <p><strong>سررسید:</strong> {{ task.due_at | jalali if task.due_at else 'تعیین‌نشده' }}</p>
+            <p><strong>تاریخ تکمیل:</strong> {{ task.completed_at | jalali if task.completed_at else '—' }}</p>
+            <p>
+                <strong>پروژه مرتبط:</strong>
+                {% if task.project %}
+                    <a href="{{ url_for('projects.overview', project_id=task.project.id) }}">{{ task.project.code }} — {{ task.project.title }}</a>
+                {% else %}
+                    ندارد
+                {% endif %}
+            </p>
+            <p><strong>شرح وظیفه:</strong><br>{{ task.description or '—' }}</p>
+            {% if task.completion_note %}
+                <p><strong>یادداشت تکمیل:</strong><br>{{ task.completion_note }}</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">تغییر وضعیت و تکمیل وظیفه</div>
+        <div class="card-body">
+            {% if current_user.has_permission('tasks.edit') %}
+            <form method="POST" action="{{ url_for('tasks.change_status', task_id=task.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label>وضعیت جدید</label>
+                    <select name="status">
+                        {% for k, v in status_labels.items() %}
+                            <option value="{{ k }}" {% if task.status == k %}selected{% endif %}>{{ v }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>یادداشت نتیجه / دلیل تغییر وضعیت</label>
+                    <textarea name="note" rows="3" placeholder="شرح نتیجه پیگیری یا دلیل تغییر وضعیت..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-sm btn-primary">ثبت تغییر وضعیت</button>
+            </form>
+            {% else %}
+                <p>دسترسی تغییر وضعیت ندارید.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">ارجاع / تغییر مسئول انجام</div>
+        <div class="card-body">
+            {% if current_user.has_permission('tasks.assign') %}
+            <form method="POST" action="{{ url_for('tasks.reassign', task_id=task.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label>مسئول جدید</label>
+                    <select name="assignee_id" required>
+                        {% for u in users %}
+                            <option value="{{ u.id }}" {% if task.assignee_id == u.id %}selected{% endif %}>{{ u.full_name }} ({{ u.username }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>توضیح ارجاع</label>
+                    <input type="text" name="note" placeholder="دلیل یا راهنمای ارجاع...">
+                </div>
+                <button type="submit" class="btn btn-sm btn-primary">ثبت ارجاع وظیفه</button>
+            </form>
+            {% else %}
+                <p>دسترسی ارجاع وظیفه ندارید.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top: 16px;">
+    <div class="card-header">تاریخچه گردش کار و تغییرات وظیفه</div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>تاریخ ثبت</th>
+                        <th>نوع رویداد</th>
+                        <th>مقدار قبلی</th>
+                        <th>مقدار جدید</th>
+                        <th>یادداشت</th>
+                        <th>کاربر</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in task.history %}
+                    <tr>
+                        <td>{{ h.created_at | jalali }}</td>
+                        <td><code>{{ h.action }}</code></td>
+                        <td>{{ h.from_value or '—' }}</td>
+                        <td><strong>{{ h.to_value or '—' }}</strong></td>
+                        <td>{{ h.note or '—' }}</td>
+                        <td>{{ h.actor.full_name if h.actor else 'سیستم' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" style="text-align:center;">تاریخچه‌ای ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

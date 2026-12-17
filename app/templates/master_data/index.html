@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}مدیریت اطلاعات پایه{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>مدیریت اطلاعات پایه (Master Data)</h2>
+    <a href="{{ url_for('master_data.catalog_list') }}" class="btn btn-primary">مشاهده کاتالوگ کالا و خدمات</a>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">استان‌ها و مناطق وابسته</div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('master_data.add_province') }}" class="filter-bar">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="name" placeholder="نام استان جدید" required>
+                <button type="submit" class="btn btn-sm btn-primary">+ استان</button>
+            </form>
+            <form method="POST" action="{{ url_for('master_data.add_district') }}" class="filter-bar">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <select name="province_id" required>
+                    <option value="">انتخاب استان</option>
+                    {% for p in provinces %}
+                        <option value="{{ p.id }}">{{ p.name }}</option>
+                    {% endfor %}
+                </select>
+                <input type="text" name="name" placeholder="نام منطقه/شهرستان" required>
+                <button type="submit" class="btn btn-sm btn-secondary">+ منطقه</button>
+            </form>
+            <p><small>استان‌ها: {{ provinces|length }} | مناطق: {{ districts|length }}</small></p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">نوع فعالیت، صنف و منبع ورود</div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('master_data.add_simple_lookup', entity_type='activity') }}" class="filter-bar">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="name" placeholder="نوع فعالیت جدید" required>
+                <button type="submit" class="btn btn-sm btn-primary">+ فعالیت</button>
+            </form>
+            <form method="POST" action="{{ url_for('master_data.add_simple_lookup', entity_type='guild') }}" class="filter-bar">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="name" placeholder="صنف جدید" required>
+                <button type="submit" class="btn btn-sm btn-secondary">+ صنف</button>
+            </form>
+            <form method="POST" action="{{ url_for('master_data.add_simple_lookup', entity_type='lead_source') }}" class="filter-bar">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="name" placeholder="منبع ورود جدید" required>
+                <button type="submit" class="btn btn-sm btn-secondary">+ منبع</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">معرف‌ها، همکاران و واسطه‌ها</div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('master_data.add_referrer') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <input type="text" name="full_name" placeholder="نام و نام خانوادگی *" required>
+                </div>
+                <div class="form-group">
+                    <select name="referrer_type">
+                        <option value="referrer">معرف</option>
+                        <option value="colleague">همکار</option>
+                        <option value="intermediary">واسطه</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <input type="text" name="mobile" placeholder="شماره تماس (اختیاری)">
+                </div>
+                <button type="submit" class="btn btn-sm btn-primary">+ ثبت معرف/همکار</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">واحدهای شمارش و برچسب‌ها (Tags)</div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('master_data.add_simple_lookup', entity_type='unit') }}" class="filter-bar">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="name" placeholder="واحد شمارش (مثلاً پکیج)" required>
+                <button type="submit" class="btn btn-sm btn-primary">+ واحد</button>
+            </form>
+            <form method="POST" action="{{ url_for('master_data.add_simple_lookup', entity_type='tag') }}" class="filter-bar">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="name" placeholder="برچسب جدید" required>
+                <input type="color" name="color" value="#1e40af" style="width:42px; height:32px; padding:2px;">
+                <button type="submit" class="btn btn-sm btn-secondary">+ برچسب</button>
+            </form>
+            <div style="margin-top:8px;">
+                {% for t in tags %}
+                    <span class="badge badge-info" style="border-right: 4px solid {{ t.color }};">{{ t.name }}</span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">گروه‌بندی دو سطحی کالا و خدمات</div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('master_data.add_category') }}" class="filter-bar">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <select name="parent_id">
+                    <option value="">گروه اصلی (سطح ۱)</option>
+                    {% for c in categories if not c.parent_id %}
+                        <option value="{{ c.id }}">{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+                <input type="text" name="name" placeholder="نام گروه / زیرگروه" required>
+                <button type="submit" class="btn btn-sm btn-primary">+ گروه</button>
+            </form>
+            <p><small>تعداد گروه‌ها: {{ categories|length }}</small></p>
+        </div>
+    </div>
+</div>
+{% endblock %}

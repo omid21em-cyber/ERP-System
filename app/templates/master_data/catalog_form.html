@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{% if item %}ویرایش آیتم کاتالوگ{% else %}افزودن آیتم به کاتالوگ{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>{% if item %}ویرایش: {{ item.name }}{% else %}افزودن کالا / ملزومات / خدمت جدید{% endif %}</h2>
+    <a href="{{ url_for('master_data.catalog_list') }}" class="btn btn-secondary">بازگشت به کاتالوگ</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>کد یکتا *</label>
+                    <input type="text" name="code" value="{{ item.code if item else '' }}" {% if item %}readonly{% endif %} required>
+                </div>
+                <div class="form-group">
+                    <label>نام کالا / خدمت *</label>
+                    <input type="text" name="name" value="{{ item.name if item else '' }}" required>
+                </div>
+                <div class="form-group">
+                    <label>نوع آیتم</label>
+                    <select name="item_type">
+                        <option value="main_product" {% if item and item.item_type == 'main_product' %}selected{% endif %}>محصول اصلی</option>
+                        <option value="accessory" {% if item and item.item_type == 'accessory' %}selected{% endif %}>ملزومات / جانبی</option>
+                        <option value="service" {% if item and item.item_type == 'service' %}selected{% endif %}>خدمات</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>گروه کالایی/خدماتی</label>
+                    <select name="category_id">
+                        <option value="">بدون گروه</option>
+                        {% for c in categories %}
+                            <option value="{{ c.id }}" {% if item and item.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>واحد شمارش</label>
+                    <select name="unit_id">
+                        <option value="">بدون واحد</option>
+                        {% for u in units %}
+                            <option value="{{ u.id }}" {% if item and item.unit_id == u.id %}selected{% endif %}>{{ u.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>قیمت پایه (ریال/تومان)</label>
+                    <input type="text" name="base_price" value="{{ item.base_price if item else '0' }}">
+                </div>
+                <div class="form-group">
+                    <label>حداقل موجودی هشدار</label>
+                    <input type="text" name="min_stock" value="{{ item.min_stock if item else '0' }}">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="checkbox-item">
+                    <input type="checkbox" name="track_serial" {% if item and item.track_serial %}checked{% endif %}>
+                    <span>نیازمند ردیابی شماره سریال یکتا در انبار و نصب</span>
+                </label>
+            </div>
+
+            <div class="form-group">
+                <label>توضیحات فنی</label>
+                <textarea name="description" rows="3">{{ item.description if item and item.description else '' }}</textarea>
+            </div>
+
+            <button type="submit" class="btn btn-primary">ذخیره در کاتالوگ</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

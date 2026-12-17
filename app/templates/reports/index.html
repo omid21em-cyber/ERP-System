@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}گزارش‌ها و داشبورد تحلیلی{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>مرکز گزارش‌ها، تحلیل مالی و ممیزی سیستم (Phase 10 Reports & Analytics)</h2>
+        <p style="color: var(--text-muted);">نمای مدیریتی یکپارچه از پروژه‌ها، پیش‌فاکتور/فاکتور و وصولی‌ها، ارزش موجودی انبار و لاگ ممیزی</p>
+    </div>
+    {% if current_user.has_permission('reports.export') %}
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{{ url_for('reports.export_projects_csv') }}" class="btn btn-secondary">خروجی CSV پروژه‌ها و مالی</a>
+        <a href="{{ url_for('reports.export_inventory_csv_route') }}" class="btn btn-primary">خروجی CSV ارزش موجودی انبار</a>
+    </div>
+    {% endif %}
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">پروژه‌ها (فعال / کل)</div>
+        <div class="card-body">
+            <h3>{{ summary.active_projects }} / {{ summary.total_projects }}</h3>
+            <small>تکمیل‌شده: {{ summary.completed_projects }}</small>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">مجموع فاکتورهای معتبر</div>
+        <div class="card-body">
+            <h3>{{ "{:,.0f}".format(summary.total_invoiced) }}</h3>
+            <small>پیش‌فاکتور تایید/تبدیل‌شده: {{ "{:,.0f}".format(summary.approved_quotes_amount) }}</small>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">وصولی و مانده مطالبات</div>
+        <div class="card-body">
+            <h3 style="color:#15803d;">{{ "{:,.0f}".format(summary.total_paid) }}</h3>
+            <small style="color:#b91c1c;">مانده دریافتنی: {{ "{:,.0f}".format(summary.total_balance_due) }}</small>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">ارزش ریالی موجودی انبار</div>
+        <div class="card-body">
+            <h3>{{ "{:,.0f}".format(summary.inventory_valuation) }}</h3>
+            <small>{{ summary.warehouses_count }} انبار فعال | {{ summary.active_reservations_count }} رزرو فعال</small>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url_for('reports.index', tab='executive') }}" class="btn btn-sm {% if active_tab == 'executive' %}btn-primary{% else %}btn-secondary{% endif %}">نمای کلی مدیریتی</a>
+            <a href="{{ url_for('reports.index', tab='projects') }}" class="btn btn-sm {% if active_tab == 'projects' %}btn-primary{% else %}btn-secondary{% endif %}">عملکرد مالی و اجرایی پروژه‌ها ({{ project_rows|length }})</a>
+            <a href="{{ url_for('reports.index', tab='inventory') }}" class="btn btn-sm {% if active_tab == 'inventory' %}btn-primary{% else %}btn-secondary{% endif %}">ارزش‌گذاری و وضعیت انبار ({{ inventory_rows|length }})</a>
+            <a href="{{ url_for('reports.index', tab='audit') }}" class="btn btn-sm {% if active_tab == 'audit' %}btn-primary{% else %}btn-secondary{% endif %}">گزارش ممیزی (Audit Log)</a>
+        </div>
+    </div>
+
+    <div class="card-body">
+        {% if active_tab == 'executive' %}
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>شاخص مدیریتی</th>
+                        <th>مقدار / وضعیت</th>
+                        <th>توضیحات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>پروژه‌های فعال</td><td><strong>{{ summary.active_projects }}</strong></td><td>پروژه‌های در حال اجرا یا در صف اقدام</td></tr>
+                    <tr><td>وظایف باز / انجام‌شده</td><td><strong>{{ summary.open_tasks }} / {{ summary.done_tasks }}</strong></td><td>وضعیت کلی کارها و پیگیری‌های پروژه</td></tr>
+                    <tr><td>گزارش‌های بازدید ثبت‌شده</td><td><strong>{{ summary.surveys_count }}</strong></td><td>بازدیدهای فنی و کارشناسی محل</td></tr>
+                    <tr><td>جمع کل فاکتورهای صادرشده</td><td><strong>{{ "{:,.0f}".format(summary.total_invoiced) }}</strong></td><td>فاکتورهای معتبر ثبت‌شده در سیستم</td></tr>
+                    <tr><td>مبلغ وصول‌شده / مانده مطالبات</td><td><strong>{{ "{:,.0f}".format(summary.total_paid) }} / {{ "{:,.0f}".format(summary.total_balance_due) }}</strong></td><td>مجموع پرداخت‌های معتبر و مانده بدهی مشتریان</td></tr>
+                    <tr><td>ارزش موجودی انبارها</td><td><strong>{{ "{:,.0f}".format(summary.inventory_valuation) }}</strong></td><td>محاسبه‌شده بر اساس موجودی فیزیکی × بهای میانگین</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        {% elif active_tab == 'projects' %}
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>کد و عنوان پروژه</th>
+                        <th>مشتری / مخاطب</th>
+                        <th>پیشرفت وظایف</th>
+                        <th>مبلغ پیش‌فاکتور</th>
+                        <th>مبلغ فاکتور</th>
+                        <th>وصول‌شده</th>
+                        <th>مانده بدهی</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in project_rows %}
+                    {% set p = r.project %}
+                    <tr>
+                        <td><a href="{{ url_for('projects.overview', project_id=p.id) }}"><code>{{ p.code }}</code> — <strong>{{ p.title }}</strong></a></td>
+                        <td>{{ p.contact_name or '—' }}</td>
+                        <td>{{ r.completion_pct }}% ({{ r.tasks_done }}/{{ r.tasks_total }})</td>
+                        <td>{{ "{:,.0f}".format(r.quoted_total) }}</td>
+                        <td><strong>{{ "{:,.0f}".format(r.invoiced_total) }}</strong></td>
+                        <td style="color:#15803d;"><strong>{{ "{:,.0f}".format(r.paid_total) }}</strong></td>
+                        <td style="color:#b91c1c;"><strong>{{ "{:,.0f}".format(r.balance_due) }}</strong></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" style="text-align:center;">پروژه‌ای یافت نشد.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif active_tab == 'inventory' %}
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>انبار</th>
+                        <th>کالا</th>
+                        <th>موجودی فیزیکی</th>
+                        <th>رزرو</th>
+                        <th>آزاد</th>
+                        <th>بهای میانگین</th>
+                        <th>ارزش کل</th>
+                        <th>وضعیت حد نصاب</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in inventory_rows %}
+                    {% set st = r.stock %}
+                    <tr>
+                        <td>{{ st.warehouse.code }} - {{ st.warehouse.name }}</td>
+                        <td><code>{{ st.catalog_item.code }}</code> - {{ st.catalog_item.name }}</td>
+                        <td><strong>{{ r.on_hand }}</strong></td>
+                        <td>{{ r.reserved }}</td>
+                        <td>{{ r.available }}</td>
+                        <td>{{ "{:,.0f}".format(r.unit_cost) }}</td>
+                        <td><strong>{{ "{:,.0f}".format(r.total_val) }}</strong></td>
+                        <td>
+                            {% if r.is_low %}
+                                <span class="badge badge-danger">زیر حداقل ({{ r.min_stock }})</span>
+                            {% else %}
+                                <span class="badge badge-success">نرمال</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" style="text-align:center;">ردیف موجودی ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif active_tab == 'audit' %}
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>ماژول</th>
+                        <th>عملیات</th>
+                        <th>شرح</th>
+                        <th>کاربر</th>
+                        <th>تاریخ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in audit_logs %}
+                    <tr>
+                        <td><code>{{ log.id }}</code></td>
+                        <td><span class="badge badge-info">{{ log.module }}</span></td>
+                        <td><code>{{ log.action }}</code></td>
+                        <td>{{ log.description or '—' }}</td>
+                        <td>{{ log.actor.full_name if log.actor else 'سیستم' }}</td>
+                        <td>{{ log.created_at | jalali }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" style="text-align:center;">رکورد ممیزی یافت نشد.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

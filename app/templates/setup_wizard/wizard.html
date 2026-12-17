@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}ویزارد راه‌اندازی اولیه سامانه ERP{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>ویزارد راه‌اندازی اولیه سیستم (Initial Setup Wizard)</h2>
+    <span class="badge badge-info">وضعیت فعلی: {{ setup_state }}</span>
+</div>
+
+<div class="cards-grid">
+    <div class="card"><div class="card-body"><strong>دپارتمان‌ها:</strong> {{ departments_count }}</div></div>
+    <div class="card"><div class="card-body"><strong>سمت‌های شغلی:</strong> {{ job_titles_count }}</div></div>
+    <div class="card"><div class="card-body"><strong>نقش‌های تعریف‌شده:</strong> {{ roles_count }}</div></div>
+    <div class="card"><div class="card-body"><strong>کاربران ثبت‌شده:</strong> {{ users_count }}</div></div>
+</div>
+
+<div class="card">
+    <div class="card-header">پیکربندی پایه شرکت، ساختار سازمانی و فعال‌سازی</div>
+    <div class="card-body">
+        <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>نام شرکت *</label>
+                    <input type="text" name="company_name" value="{{ company_data.company_name }}" required>
+                </div>
+                <div class="form-group">
+                    <label>نام تجاری (اختیاری)</label>
+                    <input type="text" name="trade_name" value="{{ company_data.trade_name }}">
+                </div>
+                <div class="form-group">
+                    <label>تلفن تماس</label>
+                    <input type="text" name="phone" value="{{ company_data.phone }}">
+                </div>
+                <div class="form-group">
+                    <label>ایمیل</label>
+                    <input type="email" name="email" value="{{ company_data.email }}">
+                </div>
+                <div class="form-group">
+                    <label>وب‌سایت</label>
+                    <input type="text" name="website" value="{{ company_data.website }}">
+                </div>
+                <div class="form-group">
+                    <label>نشانی شرکت</label>
+                    <input type="text" name="address" value="{{ company_data.address }}">
+                </div>
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>دپارتمان‌های اولیه (هر خط یک دپارتمان)</label>
+                    <textarea name="departments" rows="6">مدیریت
+فروش
+فنی
+انبار
+اداری
+خدمات پس از فروش</textarea>
+                </div>
+                <div class="form-group">
+                    <label>سمت‌های شغلی اولیه (هر خط یک سمت)</label>
+                    <textarea name="job_titles" rows="6">مدیرعامل
+مدیر فروش
+کارشناس فروش
+مدیر فنی
+کارشناس فنی
+انباردار
+کارشناس اداری</textarea>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">ثبت، اعتبارسنجی و فعال‌سازی ERP</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

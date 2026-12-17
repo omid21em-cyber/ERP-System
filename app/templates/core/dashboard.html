@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}پیشخوان اصلی — ERP{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>پیشخوان سامانه ERP</h2>
+    <span class="badge badge-success">هسته سیستم و احراز هویت (فاز ۱) فعال است</span>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header"><h4>وضعیت کاربر و نشست</h4></div>
+        <div class="card-body">
+            <p><strong>کاربر فعلی:</strong> {{ current_user.full_name }} ({{ current_user.username }})</p>
+            <p><strong>آخرین ورود:</strong> {{ current_user.last_login_at | jalali }}</p>
+            <p><strong>نقش‌ها:</strong>
+                {% for r in current_user.roles %}
+                    <span class="badge badge-info">{{ r.name }}</span>
+                {% endfor %}
+            </p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h4>نقشه پیشرفت پیاده‌سازی</h4></div>
+        <div class="card-body">
+            <ul class="status-list">
+                <li>✅ <strong>فاز ۱:</strong> هسته Flask، اتصال PostgreSQL، امنیت ورود، قفل ۵ خطا، مدیریت نشست و Audit Log</li>
+                <li>⏳ <strong>فاز ۲:</strong> مدیریت کاربران، نقش‌ها، مجوزها و ویزارد راه‌اندازی اولیه</li>
+                <li>⏳ <strong>فاز ۳ تا ۱۰:</strong> اطلاعات پایه، پروژه، وظایف، چت، فروش، انبار، نصب، پیامک و گزارش‌ها</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}

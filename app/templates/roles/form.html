@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{% if role %}ویرایش نقش{% else %}ایجاد نقش جدید{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>{% if role %}ویرایش نقش: {{ role.name }}{% else %}ایجاد نقش جدید{% endif %}</h2>
+    <a href="{{ url_for('roles.index') }}" class="btn btn-secondary">بازگشت</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>نام نقش *</label>
+                    <input type="text" name="name" value="{{ role.name if role else '' }}" required>
+                </div>
+                {% if not role %}
+                <div class="form-group">
+                    <label>شناسه انگلیسی یکتا (Slug) *</label>
+                    <input type="text" name="slug" placeholder="مثلاً: sales_specialist" required>
+                </div>
+                {% endif %}
+            </div>
+            <div class="form-group">
+                <label>توضیحات</label>
+                <input type="text" name="description" value="{{ role.description if role else '' }}">
+            </div>
+
+            <h4 style="margin: 14px 0 8px;">انتخاب مجوزها (ماژول → عملیات)</h4>
+            {% set current_ids = role.permissions | map(attribute='id') | list if role else [] %}
+            {% for mod, perms in grouped_perms.items() %}
+                <div class="card" style="margin-bottom:10px;">
+                    <div class="card-header">ماژول: {{ mod }}</div>
+                    <div class="card-body checkbox-grid">
+                        {% for p in perms %}
+                            <label class="checkbox-item">
+                                <input type="checkbox" name="permission_ids" value="{{ p.id }}" {% if p.id in current_ids %}checked{% endif %}>
+                                <span>{{ p.label }} <small>({{ p.code }})</small></span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endfor %}
+
+            <button type="submit" class="btn btn-primary">ذخیره نقش و دسترسی‌ها</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}بازدید و کارشناسی محل{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>گزارش‌های بازدید و کارشناسی محل (Site Survey)</h2>
+    {% if current_user.has_permission('site_survey.create') %}
+    <a href="{{ url_for('site_survey.create_survey') }}" class="btn btn-primary">+ ثبت گزارش بازدید جدید</a>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="GET" class="filter-bar">
+            <input type="text" name="q" value="{{ filters.q }}" placeholder="جستجو در شرح فنی، وضعیت محل یا جمع‌بندی...">
+            <select name="status">
+                <option value="">همه وضعیت‌ها</option>
+                {% for k, v in status_labels.items() %}
+                    <option value="{{ k }}" {% if filters.status == k %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            <select name="project_id">
+                <option value="">همه پروژه‌ها</option>
+                {% for p in projects %}
+                    <option value="{{ p.id }}" {% if filters.project_id == p.id|string %}selected{% endif %}>{{ p.code }} — {{ p.title }}</option>
+                {% endfor %}
+            </select>
+            <select name="surveyor_id">
+                <option value="">همه کارشناسان</option>
+                {% for u in users %}
+                    <option value="{{ u.id }}" {% if filters.surveyor_id == u.id|string %}selected{% endif %}>{{ u.full_name }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">فیلتر</button>
+        </form>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>پروژه</th>
+                        <th>کارشناس بازدید</th>
+                        <th>تاریخ بازدید</th>
+                        <th>برآورد ظرفیت/بار</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in surveys %}
+                    <tr>
+                        <td><code>{{ s.id }}</code></td>
+                        <td>
+                            {% if s.project %}
+                                <a href="{{ url_for('projects.overview', project_id=s.project.id) }}"><strong>{{ s.project.code }}</strong> — {{ s.project.title }}</a>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>{{ s.surveyor.full_name if s.surveyor else 'تعیین‌نشده' }}</td>
+                        <td>{{ s.survey_date | jalali }}</td>
+                        <td>{{ s.estimated_capacity or '—' }}</td>
+                        <td>
+                            {% if s.status == 'approved' %}
+                                <span class="badge badge-success">{{ status_labels[s.status] }}</span>
+                            {% elif s.status == 'rejected' %}
+                                <span class="badge badge-danger">{{ status_labels[s.status] }}</span>
+                            {% elif s.status == 'submitted' %}
+                                <span class="badge badge-warning">{{ status_labels[s.status] }}</span>
+                            {% else %}
+                                <span class="badge badge-info">{{ status_labels[s.status] }}</span>
+                            {% endif %}
+                        </td>
+                        <td><a href="{{ url_for('site_survey.detail', survey_id=s.id) }}" class="btn btn-sm btn-primary">مشاهده و تکمیل</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" style="text-align:center;">هیچ گزارش بازدیدی یافت نشد.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

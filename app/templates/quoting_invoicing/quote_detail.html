@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}پیش‌فاکتور {{ quote.quote_number }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>پیش‌فاکتور <code>{{ quote.quote_number }}</code> — {{ quote.title }}</h2>
+        <p style="margin-top:4px;">
+            <span class="badge badge-info">وضعیت: {{ status_labels.get(quote.status, quote.status) }}</span>
+            {% if quote.project %}
+                <span class="badge badge-info">پروژه: <a href="{{ url_for('projects.overview', project_id=quote.project.id) }}" style="color:inherit;">{{ quote.project.code }} - {{ quote.project.contact_name }}</a></span>
+            {% endif %}
+            {% if quote.survey %}
+                <span class="badge badge-info">بازدید: <a href="{{ url_for('site_survey.detail', survey_id=quote.survey.id) }}" style="color:inherit;">#{{ quote.survey.id }}</a></span>
+            {% endif %}
+            <span class="badge badge-info">تاریخ صدور: {{ quote.issue_date | jalali }}</span>
+        </p>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        {% if quote.status == 'approved' and current_user.has_permission('invoices.issue') %}
+        <form method="POST" action="{{ url_for('quoting_invoicing.issue_from_quote', quote_id=quote.id) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-primary">صدور فاکتور از این پیش‌فاکتور</button>
+        </form>
+        {% endif %}
+        <a href="{{ url_for('quoting_invoicing.index') }}" class="btn btn-secondary">بازگشت به فهرست</a>
+    </div>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">جمع اقلام (Subtotal)</div>
+        <div class="card-body"><h3>{{ "{:,.0f}".format(quote.subtotal_amount) }}</h3></div>
+    </div>
+    <div class="card">
+        <div class="card-header">تخفیف کل ({% if quote.discount_type == 'percent' %}{{ quote.discount_value }}%{% else %}مبلغی{% endif %})</div>
+        <div class="card-body"><h3>{{ "{:,.0f}".format(quote.discount_amount) }}</h3></div>
+    </div>
+    <div class="card">
+        <div class="card-header">مالیات ({{ quote.tax_rate }}%)</div>
+        <div class="card-body"><h3>{{ "{:,.0f}".format(quote.tax_amount) }}</h3></div>
+    </div>
+    <div class="card">
+        <div class="card-header">مبلغ نهایی پیش‌فاکتور</div>
+        <div class="card-body"><h3 style="color: var(--primary);">{{ "{:,.0f}".format(quote.total_amount) }}</h3></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span>ردیف‌های اقلام پیش‌فاکتور ({{ items|length }})</span>
+        {% if quote.status in ('draft', 'rejected') and current_user.has_permission('quoting.edit') and project_surveys %}
+        <form method="POST" action="{{ url_for('quoting_invoicing.import_survey', quote_id=quote.id) }}" class="filter-bar" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="survey_id" required>
+                {% for s in project_surveys %}
+                    <option value="{{ s.id }}" {% if quote.survey_id == s.id %}selected{% endif %}>
+                        وارد کردن اقلام از بازدید #{{ s.id }} ({{ s.items.count() }} قلم)
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-secondary">وارد کردن اقلام بازدید</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        {% if quote.status in ('draft', 'rejected') and current_user.has_permission('quoting.edit') %}
+        <form method="POST" action="{{ url_for('quoting_invoicing.add_item', quote_id=quote.id) }}" class="filter-bar">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="catalog_item_id" style="min-width: 210px;">
+                <option value="">-- انتخاب از کاتالوگ --</option>
+                {% for c in catalog_items %}
+                    <option value="{{ c.id }}">{{ c.code }} - {{ c.name }} ({{ "{:,.0f}".format(c.base_price) }})</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="item_name" placeholder="عنوان قلم (اختیاری اگر از کاتالوگ انتخاب شود)">
+            <input type="text" name="quantity" value="1" placeholder="تعداد/مقدار" style="width: 90px;" required>
+            <input type="text" name="unit_label" placeholder="واحد" style="width: 90px;">
+            <input type="text" name="unit_price" placeholder="قیمت واحد" style="width: 130px;">
+            <input type="text" name="item_discount" value="0" placeholder="تخفیف ردیف" style="width: 110px;">
+            <button type="submit" class="btn btn-sm btn-primary">+ افزودن قلم</button>
+        </form>
+        {% endif %}
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>نام قلم</th>
+                        <th>توضیحات</th>
+                        <th>مقدار</th>
+                        <th>واحد</th>
+                        <th>قیمت واحد</th>
+                        <th>تخفیف ردیف</th>
+                        <th>جمع ردیف</th>
+                        {% if quote.status in ('draft', 'rejected') and current_user.has_permission('quoting.edit') %}
+                        <th>حذف</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for it in items %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td><strong>{{ it.item_name }}</strong></td>
+                        <td>{{ it.description or '—' }}</td>
+                        <td>{{ it.quantity }}</td>
+                        <td>{{ it.unit_label }}</td>
+                        <td>{{ "{:,.0f}".format(it.unit_price) }}</td>
+                        <td>{{ "{:,.0f}".format(it.item_discount) }}</td>
+                        <td><strong>{{ "{:,.0f}".format(it.line_total) }}</strong></td>
+                        {% if quote.status in ('draft', 'rejected') and current_user.has_permission('quoting.edit') %}
+                        <td>
+                            <form method="POST" action="{{ url_for('quoting_invoicing.delete_item', quote_id=quote.id, item_id=it.id) }}" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('حذف این قلم؟')">حذف</button>
+                            </form>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" style="text-align:center;">هنوز قلمی به این پیش‌فاکتور اضافه نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">تنظیمات تخفیف، مالیات و شرایط پیش‌فاکتور</div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('quoting_invoicing.update_financials', quote_id=quote.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label>عنوان پیش‌فاکتور</label>
+                    <input type="text" name="title" value="{{ quote.title }}" {% if quote.status not in ('draft', 'rejected') %}disabled{% endif %}>
+                </div>
+                <div class="form-group">
+                    <label>نوع تخفیف کل</label>
+                    <select name="discount_type" {% if quote.status not in ('draft', 'rejected') %}disabled{% endif %}>
+                        <option value="amount" {% if quote.discount_type == 'amount' %}selected{% endif %}>مبلغ ثابت</option>
+                        <option value="percent" {% if quote.discount_type == 'percent' %}selected{% endif %}>درصدی (%)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>مقدار تخفیف کل</label>
+                    <input type="text" name="discount_value" value="{{ quote.discount_value }}" {% if quote.status not in ('draft', 'rejected') %}disabled{% endif %}>
+                </div>
+                <div class="form-group">
+                    <label>نرخ مالیات / ارزش افزوده (%)</label>
+                    <input type="text" name="tax_rate" value="{{ quote.tax_rate }}" {% if quote.status not in ('draft', 'rejected') %}disabled{% endif %}>
+                </div>
+                <div class="form-group">
+                    <label>تاریخ اعتبار (YYYY-MM-DD)</label>
+                    <input type="date" name="valid_until" value="{{ quote.valid_until.isoformat() if quote.valid_until else '' }}" {% if quote.status not in ('draft', 'rejected') %}disabled{% endif %}>
+                </div>
+                <div class="form-group">
+                    <label>یادداشت‌ها</label>
+                    <textarea name="notes" rows="2" {% if quote.status not in ('draft', 'rejected') %}disabled{% endif %}>{{ quote.notes or '' }}</textarea>
+                </div>
+                <div class="form-group">
+                    <label>شرایط و ملاحظات</label>
+                    <textarea name="terms_and_conditions" rows="2" {% if quote.status not in ('draft', 'rejected') %}disabled{% endif %}>{{ quote.terms_and_conditions or '' }}</textarea>
+                </div>
+                {% if quote.status in ('draft', 'rejected') and current_user.has_permission('quoting.edit') %}
+                <button type="submit" class="btn btn-sm btn-primary">ذخیره و بازمحاسبه جمع‌ها</button>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">گردش کار تایید و صدور فاکتور</div>
+        <div class="card-body">
+            <p style="margin-bottom: 10px;">
+                <strong>وضعیت فعلی:</strong> <span class="badge badge-info">{{ status_labels.get(quote.status, quote.status) }}</span>
+            </p>
+            {% if quote.submitted_by %}
+                <p style="font-size:13px;">ارسال‌شده توسط: <strong>{{ quote.submitted_by.full_name }}</strong> ({{ quote.submitted_at | jalali }})</p>
+            {% endif %}
+            {% if quote.approved_by %}
+                <p style="font-size:13px;">بررسی/تایید توسط: <strong>{{ quote.approved_by.full_name }}</strong> ({{ quote.approved_at | jalali }})</p>
+            {% endif %}
+            {% if quote.approval_note %}
+                <div class="alert alert-info" style="margin-top:8px;">یادداشت بررسی: {{ quote.approval_note }}</div>
+            {% endif %}
+
+            {% if current_user.has_permission('quoting.edit') and quote.status not in ('converted',) %}
+            <form method="POST" action="{{ url_for('quoting_invoicing.workflow_action', quote_id=quote.id) }}" style="margin-top: 12px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label>توضیحات / دلیل تایید یا رد</label>
+                    <input type="text" name="note" placeholder="در صورت رد پیش‌فاکتور، ذکر دلیل الزامی است...">
+                </div>
+                <div class="filter-bar" style="margin-bottom:0;">
+                    {% if quote.status in ('draft', 'rejected') %}
+                        <button type="submit" name="action" value="submit" class="btn btn-sm btn-warning">ارسال برای تایید</button>
+                    {% endif %}
+                    {% if current_user.has_permission('quoting.approve') and quote.status in ('pending_approval', 'draft') %}
+                        <button type="submit" name="action" value="approve" class="btn btn-sm btn-primary">تایید نهایی پیش‌فاکتور</button>
+                        <button type="submit" name="action" value="reject" class="btn btn-sm btn-danger">رد پیش‌فاکتور</button>
+                    {% endif %}
+                    {% if quote.status in ('rejected', 'cancelled') %}
+                        <button type="submit" name="action" value="reopen_draft" class="btn btn-sm btn-secondary">بازگشت به پیش‌نویس</button>
+                    {% endif %}
+                    {% if quote.status in ('draft', 'pending_approval', 'rejected', 'approved') %}
+                        <button type="submit" name="action" value="cancel" class="btn btn-sm btn-secondary">لغو پیش‌فاکتور</button>
+                    {% endif %}
+                </div>
+            </form>
+            {% endif %}
+
+            {% if invoices %}
+            <hr style="margin: 16px 0; border: 0; border-top: 1px solid var(--border-color);">
+            <h4 style="margin-bottom: 8px;">فاکتورهای صادرشده از این پیش‌فاکتور</h4>
+            <ul>
+                {% for inv in invoices %}
+                    <li>
+                        <a href="{{ url_for('quoting_invoicing.invoice_detail', invoice_id=inv.id) }}">
+                            <code>{{ inv.invoice_number }}</code> — {{ "{:,.0f}".format(inv.total_amount) }} ({{ invoice_status_labels.get(inv.status, inv.status) }})
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

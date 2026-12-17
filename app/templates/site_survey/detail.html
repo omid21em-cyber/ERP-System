@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}جزئیات بازدید #{{ survey.id }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>گزارش بازدید و کارشناسی محل #{{ survey.id }}</h2>
+        <p style="margin-top:4px;">
+            {% if survey.project %}
+                <span class="badge badge-info">پروژه: {{ survey.project.code }} — {{ survey.project.title }}</span>
+            {% endif %}
+            {% if survey.status == 'approved' %}
+                <span class="badge badge-success">وضعیت: {{ status_labels[survey.status] }}</span>
+            {% elif survey.status == 'rejected' %}
+                <span class="badge badge-danger">وضعیت: {{ status_labels[survey.status] }}</span>
+            {% elif survey.status == 'submitted' %}
+                <span class="badge badge-warning">وضعیت: {{ status_labels[survey.status] }}</span>
+            {% else %}
+                <span class="badge badge-info">وضعیت: {{ status_labels[survey.status] }}</span>
+            {% endif %}
+        </p>
+    </div>
+    <div class="filter-bar">
+        {% if survey.project %}
+            <a href="{{ url_for('projects.overview', project_id=survey.project.id) }}" class="btn btn-secondary">صفحه Overview پروژه</a>
+        {% endif %}
+        <a href="{{ url_for('site_survey.list_surveys') }}" class="btn btn-secondary">فهرست بازدیدها</a>
+    </div>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">مشخصات بازدید و کارشناس</div>
+        <div class="card-body">
+            <p><strong>کارشناس بازدید:</strong> {{ survey.surveyor.full_name if survey.surveyor else 'تعیین‌نشده' }}</p>
+            <p><strong>تاریخ بازدید:</strong> {{ survey.survey_date | jalali }}</p>
+            <p><strong>برآورد ظرفیت / بار فنی:</strong> {{ survey.estimated_capacity or '—' }}</p>
+            <p><strong>وظیفه مرتبط:</strong> {% if survey.task %}<a href="{{ url_for('tasks.detail', task_id=survey.task.id) }}">#{{ survey.task.id }} — {{ survey.task.title }}</a>{% else %}—{% endif %}</p>
+            {% if survey.reviewed_by %}
+                <p><strong>بررسی‌کننده:</strong> {{ survey.reviewed_by.full_name }} ({{ survey.reviewed_at | jalali if survey.reviewed_at else '' }})</p>
+            {% endif %}
+            {% if survey.review_note %}
+                <p><strong>یادداشت بررسی:</strong> {{ survey.review_note }}</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">شرح فنی و یافته‌های کارشناسی</div>
+        <div class="card-body">
+            <p><strong>وضعیت محل و دسترسی:</strong><br>{{ survey.site_condition or '—' }}</p>
+            <p style="margin-top:8px;"><strong>شرح فنی و اندازه‌گیری‌ها:</strong><br>{{ survey.technical_notes or '—' }}</p>
+            <p style="margin-top:8px;"><strong>جمع‌بندی و ملاحظات:</strong><br>{{ survey.summary_findings or '—' }}</p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">گردش کار ارسال، تایید یا رد گزارش</div>
+        <div class="card-body">
+            {% if current_user.has_permission('site_survey.edit') %}
+            <form method="POST" action="{{ url_for('site_survey.review', survey_id=survey.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label>اقدام / وضعیت جدید</label>
+                    <select name="decision" required>
+                        <option value="submitted" {% if survey.status == 'submitted' %}selected{% endif %}>ارسال برای بررسی</option>
+                        {% if current_user.has_permission('site_survey.approve') %}
+                            <option value="approved" {% if survey.status == 'approved' %}selected{% endif %}>تایید نهایی گزارش بازدید</option>
+                            <option value="rejected" {% if survey.status == 'rejected' %}selected{% endif %}>رد گزارش / نیازمند اصلاح</option>
+                        {% endif %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>یادداشت بررسی / تایید یا رد</label>
+                    <textarea name="review_note" rows="2" placeholder="توضیحات بررسی یا دلیل رد/تایید...">{{ survey.review_note or '' }}</textarea>
+                </div>
+                <button type="submit" class="btn btn-sm btn-primary">ثبت وضعیت گزارش</button>
+            </form>
+            {% else %}
+                <p>دسترسی تغییر وضعیت گزارش را ندارید.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Survey Equipment / Required Items -->
+<div class="card">
+    <div class="card-header">تجهیزات و اقلام پیشنهادی / مورد نیاز بازدید ({{ items|length }})</div>
+    <div class="card-body">
+        {% if current_user.has_permission('site_survey.edit') %}
+        <form method="POST" action="{{ url_for('site_survey.add_item', survey_id=survey.id) }}" class="filter-bar" style="margin-bottom: 14px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="catalog_item_id">
+                <option value="">آیتم کاتالوگ (اختیاری)...</option>
+                {% for ci in catalog_items %}
+                    <option value="{{ ci.id }}">{{ ci.code }} — {{ ci.name }}</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="item_name" placeholder="نام قلم / تجهیز..." style="min-width: 190px;">
+            <input type="number" step="0.01" name="quantity" value="1" style="width: 90px;">
+            <input type="text" name="unit_label" value="عدد" style="width: 85px;">
+            <input type="text" name="notes" placeholder="توضیح فنی قلم...">
+            <button type="submit" class="btn btn-sm btn-primary">+ افزودن قلم</button>
+        </form>
+        {% endif %}
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>نام قلم / تجهیز</th>
+                        <th>مقدار</th>
+                        <th>واحد</th>
+                        <th>توضیحات</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for it in items %}
+                    <tr>
+                        <td><code>{{ it.id }}</code></td>
+                        <td><strong>{{ it.item_name }}</strong></td>
+                        <td>{{ it.quantity }}</td>
+                        <td>{{ it.unit_label }}</td>
+                        <td>{{ it.notes or '—' }}</td>
+                        <td>
+                            {% if current_user.has_permission('site_survey.edit') %}
+                            <form method="POST" action="{{ url_for('site_survey.delete_item', survey_id=survey.id, item_id=it.id) }}" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('حذف این قلم؟')">حذف</button>
+                            </form>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" style="text-align:center;">قلمی برای این بازدید ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Attachments -->
+<div class="card">
+    <div class="card-header">تصاویر و فایل‌های پیوست بازدید ({{ attachments|length }})</div>
+    <div class="card-body">
+        {% if current_user.has_permission('site_survey.edit') %}
+        <form method="POST" action="{{ url_for('site_survey.upload_attachment', survey_id=survey.id) }}" enctype="multipart/form-data" class="filter-bar" style="margin-bottom: 14px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="file" name="attachment" required>
+            <input type="text" name="caption" placeholder="توضیح یا عنوان فایل پیوست..." style="min-width: 220px;">
+            <button type="submit" class="btn btn-sm btn-primary">+ بارگذاری پیوست</button>
+        </form>
+        {% endif %}
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>نام فایل</th>
+                        <th>توضیح</th>
+                        <th>حجم</th>
+                        <th>بارگذاری‌کننده</th>
+                        <th>تاریخ</th>
+                        <th>دانلود</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for att in attachments %}
+                    <tr>
+                        <td><strong>{{ att.original_filename }}</strong></td>
+                        <td>{{ att.caption or '—' }}</td>
+                        <td>{{ (att.file_size / 1024) | round(1) }} KB</td>
+                        <td>{{ att.uploaded_by.full_name if att.uploaded_by else '—' }}</td>
+                        <td>{{ att.created_at | jalali }}</td>
+                        <td><a href="{{ url_for('site_survey.download_attachment', survey_id=survey.id, att_id=att.id) }}" class="btn btn-sm btn-secondary">دانلود</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" style="text-align:center;">فایل پیوستی ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

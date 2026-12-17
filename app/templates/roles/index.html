@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}مدیریت نقش‌ها و دسترسی‌ها{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>مدیریت نقش‌ها و دسترسی‌ها</h2>
+    <a href="{{ url_for('roles.create_role') }}" class="btn btn-primary">+ ایجاد نقش جدید</a>
+</div>
+
+<div class="card">
+    <div class="card-header">فهرست نقش‌های سیستم</div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>نام نقش</th>
+                        <th>شناسه</th>
+                        <th>توضیحات</th>
+                        <th>تعداد مجوزها</th>
+                        <th>تعداد کاربران</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in roles %}
+                    <tr>
+                        <td>
+                            <strong>{{ r.name }}</strong>
+                            {% if r.is_system_protected %}
+                                <span class="badge badge-warning">محافظت‌شده سیستم</span>
+                            {% endif %}
+                        </td>
+                        <td><code>{{ r.slug }}</code></td>
+                        <td>{{ r.description or '—' }}</td>
+                        <td>{{ 'همه دسترسی‌ها (*)' if r.slug == 'super_admin' else r.permissions|length }}</td>
+                        <td>{{ r.users.count() }}</td>
+                        <td style="display:flex; gap:6px;">
+                            {% if not r.is_system_protected %}
+                                <a href="{{ url_for('roles.edit_role', role_id=r.id) }}" class="btn btn-sm btn-primary">ویرایش دسترسی‌ها</a>
+                                <form method="POST" action="{{ url_for('roles.delete_role_route', role_id=r.id) }}" style="display:inline;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-danger">حذف</button>
+                                </form>
+                            {% else %}
+                                <span class="badge badge-info">غیرقابل ویرایش/حذف</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

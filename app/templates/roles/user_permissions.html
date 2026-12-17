@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}مجوزهای مستقیم کاربر — {{ target_user.full_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>مجوزهای مستقیم و موقت کاربر: {{ target_user.full_name }}</h2>
+    <a href="{{ url_for('users.view_profile', user_id=target_user.id) }}" class="btn btn-secondary">بازگشت به پروفایل</a>
+</div>
+
+<div class="card">
+    <div class="card-header">افزودن مجوز مستقیم (Allow-Only)</div>
+    <div class="card-body">
+        <form method="POST" class="filter-bar">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action_type" value="grant">
+            <select name="permission_id" required>
+                {% for p in permissions %}
+                    <option value="{{ p.id }}">{{ p.module }} - {{ p.label }} ({{ p.code }})</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="expires_at_jalali" placeholder="تاریخ انقضا شمسی (اختیاری - مثلاً 1405/09/30)">
+            <button type="submit" class="btn btn-primary">ثبت مجوز مستقیم</button>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">مجوزهای مستقیم ثبت‌شده</div>
+    <div class="card-body">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>مجوز</th>
+                    <th>انقضا (شمسی)</th>
+                    <th>عملیات</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for dp in target_user.direct_permissions %}
+                <tr>
+                    <td>{{ dp.permission.label }} (<code>{{ dp.permission.code }}</code>)</td>
+                    <td>{{ dp.expires_at | jalali if dp.expires_at else 'دائمی' }}</td>
+                    <td>
+                        <form method="POST" style="display:inline;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="action_type" value="revoke">
+                            <input type="hidden" name="dp_id" value="{{ dp.id }}">
+                            <button type="submit" class="btn btn-sm btn-danger">لغو</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="3" style="text-align:center;">مجوز مستقیمی ثبت نشده است.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">دسترسی‌های مؤثر نهایی کاربر در لحظه</div>
+    <div class="card-body">
+        {% for code in effective_codes %}
+            <span class="badge badge-success">{{ code }}</span>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

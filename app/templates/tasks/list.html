@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}مدیریت وظایف و پیگیری‌ها{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>مدیریت وظایف و پیگیری‌ها (Tasks & Follow-ups)</h2>
+    <div class="filter-bar">
+        <a href="{{ url_for('tasks.list_tasks') }}" class="btn btn-sm {% if not filters.scope %}btn-primary{% else %}btn-secondary{% endif %}">همه</a>
+        <a href="{{ url_for('tasks.list_tasks', scope='mine') }}" class="btn btn-sm {% if filters.scope == 'mine' %}btn-primary{% else %}btn-secondary{% endif %}">وظایف من</a>
+        <a href="{{ url_for('tasks.list_tasks', scope='overdue') }}" class="btn btn-sm {% if filters.scope == 'overdue' %}btn-primary{% else %}btn-secondary{% endif %}">معوق‌شده‌ها</a>
+        <a href="{{ url_for('tasks.list_tasks', scope='due_soon') }}" class="btn btn-sm {% if filters.scope == 'due_soon' %}btn-primary{% else %}btn-secondary{% endif %}">سررسید نزدیک (۲۴ ساعت)</a>
+    </div>
+</div>
+
+{% if current_user.has_permission('tasks.create') %}
+<div class="card" style="margin-bottom: 16px;">
+    <div class="card-header">ثبت سریع وظیفه یا پیگیری جدید</div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('tasks.create_task') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>عنوان وظیفه / پیگیری *</label>
+                    <input type="text" name="title" placeholder="مثلاً تماس برای هماهنگی بازدید فنی..." required>
+                </div>
+                <div class="form-group">
+                    <label>نوع وظیفه</label>
+                    <select name="task_type">
+                        {% for k, v in type_labels.items() %}
+                            <option value="{{ k }}">{{ v }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>اولویت</label>
+                    <select name="priority">
+                        {% for k, v in priority_labels.items() %}
+                            <option value="{{ k }}" {% if k == 'medium' %}selected{% endif %}>{{ v }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>مسئول انجام</label>
+                    <select name="assignee_id">
+                        {% for u in users %}
+                            <option value="{{ u.id }}" {% if u.id == current_user.id %}selected{% endif %}>{{ u.full_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>پروژه مرتبط (اختیاری)</label>
+                    <select name="project_id">
+                        <option value="">بدون پیوند به پروژه</option>
+                        {% for p in projects %}
+                            <option value="{{ p.id }}" {% if filters.project_id == p.id|string %}selected{% endif %}>{{ p.code }} — {{ p.title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>تاریخ و ساعت سررسید</label>
+                    <input type="datetime-local" name="due_at">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>توضیحات</label>
+                <textarea name="description" rows="2"></textarea>
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary">+ ثبت وظیفه</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-body">
+        <form method="GET" class="filter-bar">
+            <input type="text" name="q" value="{{ filters.q }}" placeholder="جستجو عنوان یا شرح...">
+            <select name="status">
+                <option value="">همه وضعیت‌ها</option>
+                {% for k, v in status_labels.items() %}
+                    <option value="{{ k }}" {% if filters.status == k %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            <select name="priority">
+                <option value="">همه اولویت‌ها</option>
+                {% for k, v in priority_labels.items() %}
+                    <option value="{{ k }}" {% if filters.priority == k %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            <select name="assignee_id">
+                <option value="">همه مسئولین</option>
+                {% for u in users %}
+                    <option value="{{ u.id }}" {% if filters.assignee_id == u.id|string %}selected{% endif %}>{{ u.full_name }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">فیلتر</button>
+        </form>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>عنوان و نوع</th>
+                        <th>پروژه</th>
+                        <th>اولویت</th>
+                        <th>وضعیت و هشدار سررسید</th>
+                        <th>مسئول</th>
+                        <th>سررسید</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in tasks %}
+                    {% set m = meta_map.get(t.id, {}) %}
+                    <tr>
+                        <td><code>{{ t.id }}</code></td>
+                        <td>
+                            <strong>{{ t.title }}</strong><br>
+                            <small>{{ type_labels.get(t.task_type, t.task_type) }}</small>
+                        </td>
+                        <td>
+                            {% if t.project %}
+                                <a href="{{ url_for('projects.overview', project_id=t.project.id) }}"><code>{{ t.project.code }}</code></a>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if t.priority in ('urgent', 'high') %}
+                                <span class="badge badge-danger">{{ priority_labels.get(t.priority, t.priority) }}</span>
+                            {% elif t.priority == 'medium' %}
+                                <span class="badge badge-warning">{{ priority_labels.get(t.priority, t.priority) }}</span>
+                            {% else %}
+                                <span class="badge badge-info">{{ priority_labels.get(t.priority, t.priority) }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge badge-info">{{ status_labels.get(t.status, t.status) }}</span>
+                            {% if m.overdue %}
+                                <span class="badge badge-danger">معوق</span>
+                            {% elif m.due_soon %}
+                                <span class="badge badge-warning">نزدیک سررسید</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ t.assignee.full_name if t.assignee else 'تعیین‌نشده' }}</td>
+                        <td>{{ t.due_at | jalali if t.due_at else '—' }}</td>
+                        <td><a href="{{ url_for('tasks.detail', task_id=t.id) }}" class="btn btn-sm btn-primary">جزئیات و گردش کار</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" style="text-align:center;">وظیفه‌ای با این فیلترها یافت نشد.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

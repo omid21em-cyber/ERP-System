@@ -1,0 +1,443 @@
+{% extends "base.html" %}
+{% block title %}انبار و موجودی{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>ماژول انبار و موجودی (Inventory & Warehouse)</h2>
+        <p style="color: var(--text-muted);">مدیریت انبارها، موجودی لحظه‌ای، حواله‌های ورود/خروج/انتقال/تعدیل و رزرو اقلام پروژه</p>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">تعداد انبارهای تعریف‌شده</div>
+        <div class="card-body"><h3>{{ all_warehouses|length }}</h3></div>
+    </div>
+    <div class="card">
+        <div class="card-header">ردیف‌های موجودی ثبت‌شده</div>
+        <div class="card-body"><h3>{{ stock_items|length }}</h3></div>
+    </div>
+    <div class="card">
+        <div class="card-header">حواله‌های ثبت‌شده</div>
+        <div class="card-body"><h3>{{ movements|length }}</h3></div>
+    </div>
+    <div class="card">
+        <div class="card-header">رزروهای موجودی</div>
+        <div class="card-body"><h3>{{ reservations|length }}</h3></div>
+    </div>
+</div>
+
+<!-- Navigation Tabs -->
+<div class="card">
+    <div class="card-header">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url_for('inventory.index', tab='stocks') }}" class="btn btn-sm {% if active_tab == 'stocks' %}btn-primary{% else %}btn-secondary{% endif %}">
+                موجودی انبارها ({{ stock_items|length }})
+            </a>
+            <a href="{{ url_for('inventory.index', tab='movements') }}" class="btn btn-sm {% if active_tab == 'movements' %}btn-primary{% else %}btn-secondary{% endif %}">
+                حواله‌ها و گردش کالا ({{ movements|length }})
+            </a>
+            <a href="{{ url_for('inventory.index', tab='reservations') }}" class="btn btn-sm {% if active_tab == 'reservations' %}btn-primary{% else %}btn-secondary{% endif %}">
+                رزرو موجودی ({{ reservations|length }})
+            </a>
+            <a href="{{ url_for('inventory.index', tab='warehouses') }}" class="btn btn-sm {% if active_tab == 'warehouses' %}btn-primary{% else %}btn-secondary{% endif %}">
+                انبارها ({{ all_warehouses|length }})
+            </a>
+        </div>
+    </div>
+
+    <div class="card-body">
+        <!-- Global Filter Form -->
+        <form method="GET" action="{{ url_for('inventory.index') }}" class="filter-bar">
+            <input type="hidden" name="tab" value="{{ active_tab }}">
+            <input type="text" name="q" value="{{ filters.q }}" placeholder="جستجو در کد/نام کالا، انبار، شماره حواله یا سریال...">
+            <select name="warehouse_id">
+                <option value="">همه انبارها</option>
+                {% for w in all_warehouses %}
+                    <option value="{{ w.id }}" {% if filters.warehouse_id == w.id|string %}selected{% endif %}>{{ w.code }} - {{ w.name }}</option>
+                {% endfor %}
+            </select>
+            {% if active_tab == 'movements' %}
+            <select name="movement_type">
+                <option value="">همه انواع حواله</option>
+                {% for k, v in movement_type_labels.items() %}
+                    <option value="{{ k }}" {% if filters.movement_type == k %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            {% if active_tab in ('movements', 'reservations') %}
+            <select name="project_id">
+                <option value="">همه پروژه‌ها</option>
+                {% for p in projects %}
+                    <option value="{{ p.id }}" {% if filters.project_id == p.id|string %}selected{% endif %}>{{ p.code }} - {{ p.title }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            {% if active_tab == 'stocks' %}
+            <label class="checkbox-item" style="margin:0;">
+                <input type="checkbox" name="low_stock" value="1" {% if filters.low_stock %}checked{% endif %}>
+                <span>فقط زیر حد حداقل موجودی</span>
+            </label>
+            {% endif %}
+            <button type="submit" class="btn btn-sm btn-primary">اعمال فیلتر</button>
+            <a href="{{ url_for('inventory.index', tab=active_tab) }}" class="btn btn-sm btn-secondary">پاک کردن</a>
+        </form>
+
+        {% if active_tab == 'stocks' %}
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>انبار</th>
+                        <th>کد / نام قلم</th>
+                        <th>موجودی فیزیکی</th>
+                        <th>رزرو‌شده</th>
+                        <th>موجودی آزاد</th>
+                        <th>حداقل موجودی</th>
+                        <th>بهای میانگین</th>
+                        <th>جانمایی (Bin)</th>
+                        <th>آخرین گردش</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for st in stock_items %}
+                    {% set min_s = st.catalog_item.min_stock if st.catalog_item else 0 %}
+                    <tr>
+                        <td><strong>{{ st.warehouse.code }}</strong> - {{ st.warehouse.name }}</td>
+                        <td>
+                            {% if st.catalog_item %}
+                                <code>{{ st.catalog_item.code }}</code> — <strong>{{ st.catalog_item.name }}</strong>
+                                <small>({{ st.catalog_item.unit.name if st.catalog_item.unit else 'عدد' }})</small>
+                            {% else %}—{% endif %}
+                        </td>
+                        <td><strong>{{ st.quantity_on_hand }}</strong></td>
+                        <td>{{ st.quantity_reserved }}</td>
+                        <td><strong style="color:#15803d;">{{ st.available_quantity }}</strong></td>
+                        <td>
+                            {{ min_s }}
+                            {% if st.quantity_on_hand <= min_s and min_s > 0 %}
+                                <span class="badge badge-danger">کمبود</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ "{:,.0f}".format(st.avg_unit_cost) }}</td>
+                        <td>{{ st.bin_location or '—' }}</td>
+                        <td>{{ st.last_movement_at | jalali if st.last_movement_at else '—' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" style="text-align:center;">هیچ موجودی ثبت‌شده‌ای با این فیلتر یافت نشد.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif active_tab == 'movements' %}
+        {% if current_user.has_permission('inventory.movement') %}
+        <div class="card" style="margin-bottom: 16px;">
+            <div class="card-header">ثبت حواله جدید (ورود / خروج / انتقال بین انبارها / تعدیل)</div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('inventory.create_movement') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>نوع حواله *</label>
+                            <select name="movement_type" required>
+                                {% for k, v in movement_type_labels.items() %}
+                                    <option value="{{ k }}">{{ v }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>انبار مبدا / اصلی *</label>
+                            <select name="warehouse_id" required>
+                                <option value="">انتخاب انبار...</option>
+                                {% for w in warehouses %}
+                                    <option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>انبار مقصد (ویژه انتقال)</label>
+                            <select name="target_warehouse_id">
+                                <option value="">-- بدون انبار مقصد --</option>
+                                {% for w in warehouses %}
+                                    <option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>قلم کاتالوگ *</label>
+                            <select name="catalog_item_id" required>
+                                <option value="">انتخاب کالا...</option>
+                                {% for c in catalog_items %}
+                                    <option value="{{ c.id }}">{{ c.code }} - {{ c.name }} ({{ c.unit.name if c.unit else 'عدد' }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>مقدار (در تعدیل می‌تواند منفی باشد) *</label>
+                            <input type="text" name="quantity" placeholder="مثلاً 10 یا -2" required>
+                        </div>
+                        <div class="form-group">
+                            <label>نرخ / بهای واحد (خالی = میانگین/پایه)</label>
+                            <input type="text" name="unit_cost" placeholder="مبلغ واحد">
+                        </div>
+                        <div class="form-group">
+                            <label>پروژه مرتبط (اختیاری)</label>
+                            <select name="project_id">
+                                <option value="">-- بدون پروژه --</option>
+                                {% for p in projects %}
+                                    <option value="{{ p.id }}">{{ p.code }} - {{ p.title }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>فاکتور مرتبط (اختیاری)</label>
+                            <select name="invoice_id">
+                                <option value="">-- بدون فاکتور --</option>
+                                {% for inv in invoices %}
+                                    <option value="{{ inv.id }}">{{ inv.invoice_number }} - {{ inv.title }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>شماره مرجع / فاکتور خرید</label>
+                            <input type="text" name="reference_code" placeholder="شماره سند یا مرجع">
+                        </div>
+                        <div class="form-group">
+                            <label>شماره سریال‌ها (در صورت نیاز)</label>
+                            <input type="text" name="serial_numbers" placeholder="سریال‌ها با کاما جدا شوند">
+                        </div>
+                        <div class="form-group">
+                            <label>تاریخ حواله</label>
+                            <input type="datetime-local" name="movement_date">
+                        </div>
+                        <div class="form-group">
+                            <label>توضیحات</label>
+                            <input type="text" name="notes" placeholder="توضیحات تکمیلی">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary">+ ثبت حواله انبار</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>شماره حواله</th>
+                        <th>نوع</th>
+                        <th>انبار مبدا → مقصد</th>
+                        <th>کالا</th>
+                        <th>مقدار</th>
+                        <th>ارزش کل</th>
+                        <th>پروژه / مرجع</th>
+                        <th>تاریخ</th>
+                        <th>ثبت‌کننده</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mv in movements %}
+                    <tr>
+                        <td><code>{{ mv.movement_number }}</code></td>
+                        <td><span class="badge badge-info">{{ movement_type_labels.get(mv.movement_type, mv.movement_type) }}</span></td>
+                        <td>
+                            {{ mv.warehouse.code if mv.warehouse else '—' }}
+                            {% if mv.target_warehouse %}
+                                → <strong>{{ mv.target_warehouse.code }}</strong>
+                            {% endif %}
+                        </td>
+                        <td>{{ mv.catalog_item.name if mv.catalog_item else '—' }}</td>
+                        <td><strong>{{ mv.quantity }}</strong></td>
+                        <td>{{ "{:,.0f}".format(mv.total_cost) }}</td>
+                        <td>
+                            {% if mv.project %}
+                                <a href="{{ url_for('projects.overview', project_id=mv.project.id) }}">{{ mv.project.code }}</a>
+                            {% else %}—{% endif %}
+                            {% if mv.reference_code %}<br><small>{{ mv.reference_code }}</small>{% endif %}
+                        </td>
+                        <td>{{ mv.movement_date | jalali }}</td>
+                        <td>{{ mv.created_by.full_name if mv.created_by else '—' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" style="text-align:center;">هیچ حواله‌ای ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif active_tab == 'reservations' %}
+        {% if current_user.has_permission('inventory.reserve') %}
+        <div class="card" style="margin-bottom: 16px;">
+            <div class="card-header">رزرو موجودی برای پروژه</div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('inventory.create_reservation') }}" class="filter-bar" style="margin-bottom:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <select name="warehouse_id" required>
+                        <option value="">انتخاب انبار...</option>
+                        {% for w in warehouses %}
+                            <option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <select name="catalog_item_id" required>
+                        <option value="">انتخاب کالا...</option>
+                        {% for c in catalog_items %}
+                            <option value="{{ c.id }}">{{ c.code }} - {{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <select name="project_id" required>
+                        <option value="">انتخاب پروژه...</option>
+                        {% for p in projects %}
+                            <option value="{{ p.id }}">{{ p.code }} - {{ p.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <input type="text" name="quantity" placeholder="مقدار رزرو" style="width: 110px;" required>
+                    <input type="text" name="notes" placeholder="توضیحات رزرو">
+                    <button type="submit" class="btn btn-sm btn-primary">+ ثبت رزرو</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>شماره رزرو</th>
+                        <th>انبار</th>
+                        <th>کالا</th>
+                        <th>پروژه</th>
+                        <th>مقدار</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rsv in reservations %}
+                    <tr>
+                        <td><code>{{ rsv.reservation_number }}</code></td>
+                        <td>{{ rsv.warehouse.code if rsv.warehouse else '—' }}</td>
+                        <td>{{ rsv.catalog_item.name if rsv.catalog_item else '—' }}</td>
+                        <td>
+                            {% if rsv.project %}
+                                <a href="{{ url_for('projects.overview', project_id=rsv.project.id) }}">{{ rsv.project.code }} - {{ rsv.project.contact_name }}</a>
+                            {% else %}—{% endif %}
+                        </td>
+                        <td><strong>{{ rsv.quantity }}</strong></td>
+                        <td>
+                            {% if rsv.status == 'fulfilled' %}
+                                <span class="badge badge-success">{{ reservation_status_labels.get(rsv.status, rsv.status) }}</span>
+                            {% elif rsv.status == 'active' %}
+                                <span class="badge badge-warning">{{ reservation_status_labels.get(rsv.status, rsv.status) }}</span>
+                            {% else %}
+                                <span class="badge badge-info">{{ reservation_status_labels.get(rsv.status, rsv.status) }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if rsv.status == 'active' and current_user.has_permission('inventory.reserve') %}
+                            <form method="POST" action="{{ url_for('inventory.reservation_action', reservation_id=rsv.id, action='fulfill') }}" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-primary">خروج قطعی</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('inventory.reservation_action', reservation_id=rsv.id, action='release') }}" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-secondary">آزادسازی</button>
+                            </form>
+                            {% else %}—{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" style="text-align:center;">هیچ رزروی ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif active_tab == 'warehouses' %}
+        {% if current_user.has_permission('inventory.manage') %}
+        <div class="card" style="margin-bottom: 16px;">
+            <div class="card-header">تعریف انبار جدید</div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('inventory.add_warehouse') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>کد انبار (پیشنهادی: {{ suggested_wh_code }})</label>
+                            <input type="text" name="code" placeholder="{{ suggested_wh_code }}">
+                        </div>
+                        <div class="form-group">
+                            <label>نام انبار *</label>
+                            <input type="text" name="name" placeholder="مثلاً انبار مرکزی تجهیزات" required>
+                        </div>
+                        <div class="form-group">
+                            <label>نوع انبار</label>
+                            <select name="warehouse_type">
+                                {% for k, v in warehouse_type_labels.items() %}
+                                    <option value="{{ k }}">{{ v }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>انباردار / مسئول</label>
+                            <select name="manager_id">
+                                <option value="">انتخاب مسئول...</option>
+                                {% for u in users %}
+                                    <option value="{{ u.id }}">{{ u.full_name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>موقعیت / نشانی انبار</label>
+                            <input type="text" name="location" placeholder="آدرس یا محدوده انبار">
+                        </div>
+                        <div class="form-group">
+                            <label>توضیحات</label>
+                            <input type="text" name="description" placeholder="توضیحات انبار">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary">+ ثبت انبار</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>کد</th>
+                        <th>نام انبار</th>
+                        <th>نوع</th>
+                        <th>مسئول انبار</th>
+                        <th>موقعیت</th>
+                        <th>وضعیت</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for w in all_warehouses %}
+                    <tr>
+                        <td><code>{{ w.code }}</code></td>
+                        <td><strong>{{ w.name }}</strong></td>
+                        <td>{{ warehouse_type_labels.get(w.warehouse_type, w.warehouse_type) }}</td>
+                        <td>{{ w.manager.full_name if w.manager else '—' }}</td>
+                        <td>{{ w.location or '—' }}</td>
+                        <td>
+                            {% if w.is_active %}
+                                <span class="badge badge-success">فعال</span>
+                            {% else %}
+                                <span class="badge badge-danger">غیرفعال</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" style="text-align:center;">هیچ انباری ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

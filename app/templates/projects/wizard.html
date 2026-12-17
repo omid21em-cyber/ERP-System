@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}ویزارد سریع ایجاد پروژه{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>ویزارد سریع ایجاد پروژه (۳ مرحله‌ای)</h2>
+    <a href="{{ url_for('projects.list_projects') }}" class="btn btn-secondary">بازگشت به فهرست</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="POST" id="projectWizardForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="filter-bar" style="margin-bottom: 18px;">
+                <button type="button" class="btn btn-sm btn-primary step-tab" data-step="1">۱. اطلاعات هویتی و تماس</button>
+                <button type="button" class="btn btn-sm btn-secondary step-tab" data-step="2">۲. موقعیت، طبقه‌بندی و قبض برق</button>
+                <button type="button" class="btn btn-sm btn-secondary step-tab" data-step="3">۳. مالکیت، برچسب‌ها و یادداشت</button>
+            </div>
+
+            <!-- Step 1 -->
+            <div class="wizard-step" id="step-1">
+                <h3>مرحله ۱ از ۳: اطلاعات هویتی و تماس</h3>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>کد پیشنهادی پروژه</label>
+                        <input type="text" value="{{ suggested_code }}" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>عنوان پروژه *</label>
+                        <input type="text" name="title" placeholder="مثلاً نصب سیستم خورشیدی کارگاه..." required>
+                    </div>
+                    <div class="form-group">
+                        <label>وضعیت طرف حساب</label>
+                        <select name="client_type">
+                            <option value="lead">لید / سرنخ (Lead)</option>
+                            <option value="customer">مشتری قطعی (Customer)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>نام مخاطب / کارفرما *</label>
+                        <input type="text" name="contact_name" required>
+                    </div>
+                    <div class="form-group">
+                        <label>شماره موبایل *</label>
+                        <input type="text" name="mobile" placeholder="09..." required>
+                    </div>
+                    <div class="form-group">
+                        <label>تلفن ثابت</label>
+                        <input type="text" name="phone">
+                    </div>
+                    <div class="form-group">
+                        <label>ایمیل</label>
+                        <input type="email" name="email">
+                    </div>
+                </div>
+                <button type="button" class="btn btn-primary next-step-btn" data-next="2">مرحله بعد ←</button>
+            </div>
+
+            <!-- Step 2 -->
+            <div class="wizard-step hidden" id="step-2">
+                <h3>مرحله ۲ از ۳: موقعیت جغرافیایی، طبقه‌بندی و شناسه قبض برق</h3>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>شناسه قبض برق (یکتا در کل سیستم)</label>
+                        <input type="text" name="electricity_bill_id" placeholder="شناسه قبض برق را وارد کنید">
+                    </div>
+                    <div class="form-group">
+                        <label>استان</label>
+                        <select name="province_id" id="provinceSelect">
+                            <option value="">انتخاب استان</option>
+                            {% for p in provinces %}
+                                <option value="{{ p.id }}">{{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>منطقه / شهرستان</label>
+                        <select name="district_id" id="districtSelect">
+                            <option value="">انتخاب منطقه</option>
+                            {% for d in districts %}
+                                <option value="{{ d.id }}" data-province="{{ d.province_id }}">{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>افزودن سریع منطقه جدید (در صورت نبودن)</label>
+                        <input type="text" name="quick_district_name" placeholder="نام منطقه جدید در استان انتخاب‌شده">
+                    </div>
+                    <div class="form-group">
+                        <label>نوع فعالیت</label>
+                        <select name="activity_type_id">
+                            <option value="">انتخاب کنید</option>
+                            {% for a in activity_types %}
+                                <option value="{{ a.id }}">{{ a.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>صنف</label>
+                        <select name="guild_id">
+                            <option value="">انتخاب کنید</option>
+                            {% for g in guilds %}
+                                <option value="{{ g.id }}">{{ g.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>منبع ورود</label>
+                        <select name="lead_source_id">
+                            <option value="">انتخاب کنید</option>
+                            {% for ls in lead_sources %}
+                                <option value="{{ ls.id }}">{{ ls.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>معرف / همکار / واسطه</label>
+                        <select name="referrer_id">
+                            <option value="">بدون معرف</option>
+                            {% for r in referrers %}
+                                <option value="{{ r.id }}">{{ r.full_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>نشانی دقیق محل پروژه</label>
+                    <textarea name="address" rows="2"></textarea>
+                </div>
+                <div class="filter-bar">
+                    <button type="button" class="btn btn-secondary prev-step-btn" data-prev="1">→ مرحله قبل</button>
+                    <button type="button" class="btn btn-primary next-step-btn" data-next="3">مرحله بعد ←</button>
+                </div>
+            </div>
+
+            <!-- Step 3 -->
+            <div class="wizard-step hidden" id="step-3">
+                <h3>مرحله ۳ از ۳: مسئول پروژه، برچسب‌ها و یادداشت اولیه</h3>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>مسئول / مالک اولیه پروژه</label>
+                        <select name="owner_id">
+                            {% for u in users %}
+                                <option value="{{ u.id }}" {% if u.id == current_user.id %}selected{% endif %}>{{ u.full_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>برچسب‌ها (Tags)</label>
+                    <div class="filter-bar">
+                        {% for t in tags %}
+                            <label class="checkbox-item">
+                                <input type="checkbox" name="tag_ids" value="{{ t.id }}">
+                                <span>{{ t.name }}</span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>یادداشت اولیه پروژه</label>
+                    <textarea name="notes" rows="3"></textarea>
+                </div>
+
+                <div class="filter-bar">
+                    <button type="button" class="btn btn-secondary prev-step-btn" data-prev="2">→ مرحله قبل</button>
+                    <button type="submit" class="btn btn-primary">ثبت نهایی و ورود به Overview پروژه</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const steps = document.querySelectorAll(".wizard-step");
+    const tabs = document.querySelectorAll(".step-tab");
+
+    function showStep(stepNum) {
+        steps.forEach(s => s.classList.add("hidden"));
+        const target = document.getElementById("step-" + stepNum);
+        if (target) target.classList.remove("hidden");
+
+        tabs.forEach(t => {
+            if (t.dataset.step === String(stepNum)) {
+                t.classList.remove("btn-secondary");
+                t.classList.add("btn-primary");
+            } else {
+                t.classList.remove("btn-primary");
+                t.classList.add("btn-secondary");
+            }
+        });
+    }
+
+    tabs.forEach(t => t.addEventListener("click", () => showStep(t.dataset.step)));
+    document.querySelectorAll(".next-step-btn").forEach(b => b.addEventListener("click", () => showStep(b.dataset.next)));
+    document.querySelectorAll(".prev-step-btn").forEach(b => b.addEventListener("click", () => showStep(b.dataset.prev)));
+})();
+</script>
+{% endblock %}

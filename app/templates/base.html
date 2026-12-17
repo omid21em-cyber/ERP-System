@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{% block title %}سامانه یکپارچه مدیریت ERP{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% if current_user.is_authenticated %}
+    <header class="erp-header">
+        <div class="header-right">
+            <button id="sidebarToggle" class="icon-btn" title="باز/بسته کردن منو">☰</button>
+            <a href="{{ url_for('core.dashboard') }}" class="brand-logo">سامانه ERP سازمانی</a>
+        </div>
+
+        <div class="header-center">
+            <input type="text" class="global-search-input" placeholder="جستجوی سریع در پروژه‌ها، وظایف، اسناد..." disabled title="در فاز ۱۰ فعال می‌شود">
+        </div>
+
+        <div class="header-left">
+            <span class="session-timer-badge" id="sessionBadge" title="زمان باقی‌مانده نشست">نشست فعال</span>
+            <div class="user-menu">
+                <span class="user-name">{{ current_user.full_name }}</span>
+                <a href="{{ url_for('auth.change_password') }}" class="header-link">تغییر رمز</a>
+                <a href="{{ url_for('auth.logout') }}" class="header-link logout-link">خروج</a>
+            </div>
+        </div>
+    </header>
+
+    <div class="erp-container">
+        <aside class="erp-sidebar" id="erpSidebar">
+            <nav class="sidebar-nav">
+                <a href="{{ url_for('core.dashboard') }}" class="nav-item {% if request.endpoint == 'core.dashboard' %}active{% endif %}">
+                    <span class="nav-icon">🏠</span>
+                    <span class="nav-text">پیشخوان اصلی</span>
+                </a>
+
+                <div class="nav-section-title">ماژول‌های عملیاتی</div>
+                {% if current_user.has_permission('projects.view') %}
+                <a href="{{ url_for('projects.list_projects') }}" class="nav-item {% if request.blueprint == 'projects' %}active{% endif %}">
+                    <span class="nav-icon">📁</span><span class="nav-text">پروژه‌ها</span>
+                </a>
+                {% else %}
+                <a href="#" class="nav-item disabled" title="نیازمند دسترسی projects.view"><span class="nav-icon">📁</span><span class="nav-text">پروژه‌ها</span></a>
+                {% endif %}
+
+                {% if current_user.has_permission('tasks.view') %}
+                <a href="{{ url_for('tasks.list_tasks') }}" class="nav-item {% if request.blueprint == 'tasks' %}active{% endif %}">
+                    <span class="nav-icon">✅</span><span class="nav-text">مدیریت وظایف</span>
+                </a>
+                {% else %}
+                <a href="#" class="nav-item disabled" title="نیازمند دسترسی tasks.view"><span class="nav-icon">✅</span><span class="nav-text">مدیریت وظایف</span></a>
+                {% endif %}
+
+                {% if current_user.has_permission('site_survey.view') %}
+                <a href="{{ url_for('site_survey.list_surveys') }}" class="nav-item {% if request.blueprint == 'site_survey' %}active{% endif %}">
+                    <span class="nav-icon">📐</span><span class="nav-text">بازدید و کارشناسی</span>
+                </a>
+                {% else %}
+                <a href="#" class="nav-item disabled" title="نیازمند دسترسی site_survey.view"><span class="nav-icon">📐</span><span class="nav-text">بازدید و کارشناسی</span></a>
+                {% endif %}
+
+                {% if current_user.has_permission('quoting.view') or current_user.has_permission('invoices.view') %}
+                <a href="{{ url_for('quoting_invoicing.index') }}" class="nav-item {% if request.blueprint == 'quoting_invoicing' %}active{% endif %}">
+                    <span class="nav-icon">🧾</span><span class="nav-text">پیش‌فاکتور و فاکتور</span>
+                </a>
+                {% else %}
+                <a href="#" class="nav-item disabled" title="نیازمند دسترسی quoting.view"><span class="nav-icon">🧾</span><span class="nav-text">پیش‌فاکتور و فاکتور</span></a>
+                {% endif %}
+                {% if current_user.has_permission('inventory.view') %}
+                <a href="{{ url_for('inventory.index') }}" class="nav-item {% if request.blueprint == 'inventory' %}active{% endif %}">
+                    <span class="nav-icon">📦</span><span class="nav-text">انبار و موجودی</span>
+                </a>
+                {% else %}
+                <a href="#" class="nav-item disabled" title="نیازمند دسترسی inventory.view"><span class="nav-icon">📦</span><span class="nav-text">انبار و موجودی</span></a>
+                {% endif %}
+                <a href="#" class="nav-item disabled" title="فاز ۹"><span class="nav-icon">🛠️</span><span class="nav-text">فنی و نصب</span></a>
+
+                <div class="nav-section-title">مدیریت و تنظیمات</div>
+                {% if current_user.has_permission('users.view') %}
+                <a href="{{ url_for('users.list_users') }}" class="nav-item {% if request.blueprint == 'users' %}active{% endif %}">
+                    <span class="nav-icon">👥</span><span class="nav-text">مدیریت کاربران</span>
+                </a>
+                {% endif %}
+                {% if current_user.has_permission('roles.manage') %}
+                <a href="{{ url_for('roles.index') }}" class="nav-item {% if request.blueprint == 'roles' %}active{% endif %}">
+                    <span class="nav-icon">🛡️</span><span class="nav-text">نقش‌ها و دسترسی‌ها</span>
+                </a>
+                {% endif %}
+                {% if current_user.has_permission('setup.manage') %}
+                <a href="{{ url_for('setup_wizard.wizard') }}" class="nav-item {% if request.blueprint == 'setup_wizard' %}active{% endif %}">
+                    <span class="nav-icon">🧙</span><span class="nav-text">ویزارد راه‌اندازی اولیه</span>
+                </a>
+                {% endif %}
+                {% if current_user.has_permission('master_data.view') %}
+                <a href="{{ url_for('master_data.index') }}" class="nav-item {% if request.blueprint == 'master_data' and request.endpoint == 'master_data.index' %}active{% endif %}">
+                    <span class="nav-icon">⚙️</span><span class="nav-text">اطلاعات پایه</span>
+                </a>
+                <a href="{{ url_for('master_data.catalog_list') }}" class="nav-item {% if request.blueprint == 'master_data' and request.endpoint != 'master_data.index' %}active{% endif %}">
+                    <span class="nav-icon">🏷️</span><span class="nav-text">کاتالوگ کالا و خدمات</span>
+                </a>
+                {% endif %}
+                <a href="#" class="nav-item disabled" title="فاز ۱۰"><span class="nav-icon">📩</span><span class="nav-text">پنل پیامک و اعلان‌ها</span></a>
+                {% if current_user.has_permission('ops.view') %}
+                <a href="{{ url_for('ops.index') }}" class="nav-item {% if request.blueprint == 'ops' %}active{% endif %}">
+                    <span class="nav-icon">🛠️</span><span class="nav-text">وضعیت فنی و پشتیبان</span>
+                </a>
+                {% endif %}
+                {% if current_user.has_permission('reports.view') %}
+                <a href="{{ url_for('reports.index') }}" class="nav-item {% if request.blueprint == 'reports' %}active{% endif %}">
+                    <span class="nav-icon">📊</span><span class="nav-text">گزارش‌ها و تحلیل</span>
+                </a>
+                {% endif %}
+            </nav>
+        </aside>
+
+        <main class="erp-workspace">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-container">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }}">{{ message }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <div id="sessionWarningModal" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <h3>هشدار پایان زمان نشست</h3>
+            <p>زمان مجاز نشست کاری شما رو به اتمام است. آیا مایل به ادامه کار هستید؟</p>
+            <div class="modal-actions">
+                <button id="extendSessionBtn" class="btn btn-primary">تمدید نشست (+۱۰ دقیقه)</button>
+                <a href="{{ url_for('auth.logout') }}" class="btn btn-secondary">خروج از سامانه</a>
+            </div>
+        </div>
+    </div>
+    {% else %}
+        {% block auth_content %}{% endblock %}
+    {% endif %}
+
+    <script src="{{ url_for('static', filename='js/session_manager.js') }}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

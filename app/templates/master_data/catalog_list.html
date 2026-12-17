@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}کاتالوگ کالا و خدمات{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>کاتالوگ کالا، ملزومات و خدمات</h2>
+    <a href="{{ url_for('master_data.catalog_create') }}" class="btn btn-primary">+ افزودن کالا / خدمت جدید</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="GET" class="filter-bar">
+            <input type="text" name="q" value="{{ filters.q }}" placeholder="جستجو کد یا نام...">
+            <select name="item_type">
+                <option value="">همه انواع</option>
+                <option value="main_product" {% if filters.item_type == 'main_product' %}selected{% endif %}>محصول اصلی</option>
+                <option value="accessory" {% if filters.item_type == 'accessory' %}selected{% endif %}>ملزومات / جانبی</option>
+                <option value="service" {% if filters.item_type == 'service' %}selected{% endif %}>خدمات</option>
+            </select>
+            <select name="category_id">
+                <option value="">همه گروه‌ها</option>
+                {% for c in categories %}
+                    <option value="{{ c.id }}" {% if filters.category_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">فیلتر</button>
+        </form>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>کد یکتا</th>
+                        <th>نام کالا / خدمت</th>
+                        <th>نوع</th>
+                        <th>گروه</th>
+                        <th>واحد</th>
+                        <th>قیمت پایه</th>
+                        <th>حداقل موجودی</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for it in items %}
+                    <tr>
+                        <td><code>{{ it.code }}</code></td>
+                        <td><strong>{{ it.name }}</strong></td>
+                        <td>
+                            {% if it.item_type == 'main_product' %}<span class="badge badge-info">محصول اصلی</span>
+                            {% elif it.item_type == 'accessory' %}<span class="badge badge-warning">ملزومات</span>
+                            {% else %}<span class="badge badge-success">خدمات</span>{% endif %}
+                        </td>
+                        <td>{{ it.category.name if it.category else '—' }}</td>
+                        <td>{{ it.unit.name if it.unit else '—' }}</td>
+                        <td>{{ "{:,.0f}".format(it.base_price) }}</td>
+                        <td>{{ it.min_stock }}</td>
+                        <td><a href="{{ url_for('master_data.catalog_edit', item_id=it.id) }}" class="btn btn-sm btn-primary">ویرایش</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" style="text-align:center;">آیتمی در کاتالوگ ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

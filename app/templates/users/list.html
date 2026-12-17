@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}مدیریت کاربران{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>مدیریت کاربران سامانه</h2>
+    {% if current_user.has_permission('users.create') %}
+        <a href="{{ url_for('users.create_user') }}" class="btn btn-primary">+ ایجاد کاربر جدید</a>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="GET" class="filter-bar">
+            <input type="text" name="q" value="{{ filters.q }}" placeholder="جستجو نام، نام کاربری، موبایل، کدملی...">
+            <select name="status">
+                <option value="">همه وضعیت‌ها</option>
+                <option value="active" {% if filters.status == 'active' %}selected{% endif %}>فعال</option>
+                <option value="inactive" {% if filters.status == 'inactive' %}selected{% endif %}>غیرفعال</option>
+                <option value="locked" {% if filters.status == 'locked' %}selected{% endif %}>قفل‌شده</option>
+            </select>
+            <select name="department_id">
+                <option value="">همه دپارتمان‌ها</option>
+                {% for d in departments %}
+                    <option value="{{ d.id }}" {% if filters.department_id == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                {% endfor %}
+            </select>
+            <select name="job_title_id">
+                <option value="">همه سمت‌ها</option>
+                {% for j in job_titles %}
+                    <option value="{{ j.id }}" {% if filters.job_title_id == j.id|string %}selected{% endif %}>{{ j.title }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">اعمال فیلتر</button>
+            <a href="{{ url_for('users.list_users') }}" class="btn btn-secondary">پاک کردن</a>
+        </form>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>نام کاربری</th>
+                        <th>نام و نام خانوادگی</th>
+                        <th>دپارتمان / سمت</th>
+                        <th>نقش‌ها</th>
+                        <th>سن</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in users %}
+                    <tr>
+                        <td><strong>{{ u.username }}</strong></td>
+                        <td>{{ u.full_name }}</td>
+                        <td>{{ u.department.name if u.department else '—' }} / {{ u.job_title.title if u.job_title else '—' }}</td>
+                        <td>
+                            {% for r in u.roles %}
+                                <span class="badge badge-info">{{ r.name }}</span>
+                            {% else %}
+                                —
+                            {% endfor %}
+                        </td>
+                        <td>{{ calculate_age(u.birth_date) if u.birth_date else '—' }}</td>
+                        <td>
+                            {% if u.status == 'active' %}
+                                <span class="badge badge-success">فعال</span>
+                            {% elif u.status == 'locked' %}
+                                <span class="badge badge-warning">قفل‌شده</span>
+                            {% else %}
+                                <span class="badge badge-danger">غیرفعال</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ url_for('users.view_profile', user_id=u.id) }}" class="btn btn-sm btn-secondary">پروفایل</a>
+                            {% if current_user.has_permission('users.edit') %}
+                                <a href="{{ url_for('users.edit_user', user_id=u.id) }}" class="btn btn-sm btn-primary">ویرایش</a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" style="text-align:center;">کاربری یافت نشد.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

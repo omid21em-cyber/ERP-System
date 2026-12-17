@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}فهرست پروژه‌ها{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>مدیریت و پیگیری پروژه‌ها</h2>
+    {% if current_user.has_permission('projects.create') %}
+    <a href="{{ url_for('projects.create_wizard') }}" class="btn btn-primary">+ ایجاد پروژه جدید (ویزارد ۳ مرحله‌ای)</a>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="GET" class="filter-bar">
+            <input type="text" name="q" value="{{ filters.q }}" placeholder="جستجو کد، عنوان، مخاطب، موبایل یا شناسه قبض...">
+            <select name="status">
+                <option value="">همه وضعیت‌ها</option>
+                {% for k, v in status_labels.items() %}
+                    <option value="{{ k }}" {% if filters.status == k %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            <select name="stage">
+                <option value="">همه مراحل</option>
+                {% for k, v in stage_labels.items() %}
+                    <option value="{{ k }}" {% if filters.stage == k %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            <select name="health">
+                <option value="">همه سطوح سلامت</option>
+                {% for k, v in health_labels.items() %}
+                    <option value="{{ k }}" {% if filters.health == k %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            <select name="owner_id">
+                <option value="">همه مسئولین</option>
+                {% for u in users %}
+                    <option value="{{ u.id }}" {% if filters.owner_id == u.id|string %}selected{% endif %}>{{ u.full_name }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">اعمال فیلتر</button>
+        </form>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>کد پروژه</th>
+                        <th>عنوان و مخاطب</th>
+                        <th>نوع</th>
+                        <th>شناسه قبض</th>
+                        <th>وضعیت (Status)</th>
+                        <th>مرحله (Stage)</th>
+                        <th>سلامت (Health)</th>
+                        <th>مسئول</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in projects %}
+                    <tr>
+                        <td><code>{{ p.code }}</code></td>
+                        <td>
+                            <strong>{{ p.title }}</strong><br>
+                            <small>{{ p.contact_name }} — {{ p.mobile }}</small>
+                        </td>
+                        <td>
+                            {% if p.client_type == 'customer' %}
+                                <span class="badge badge-success">مشتری</span>
+                            {% else %}
+                                <span class="badge badge-info">لید / سرنخ</span>
+                            {% endif %}
+                        </td>
+                        <td><code>{{ p.electricity_bill_id or '—' }}</code></td>
+                        <td><span class="badge badge-info">{{ status_labels.get(p.status, p.status) }}</span></td>
+                        <td>{{ stage_labels.get(p.stage, p.stage) }}</td>
+                        <td>
+                            {% if p.health == 'green' %}
+                                <span class="badge badge-success">{{ health_labels['green'] }}</span>
+                            {% elif p.health == 'yellow' %}
+                                <span class="badge badge-warning">{{ health_labels['yellow'] }}</span>
+                            {% else %}
+                                <span class="badge badge-danger">{{ health_labels['red'] }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ p.owner.full_name if p.owner else 'تعیین‌نشده' }}</td>
+                        <td>
+                            <a href="{{ url_for('projects.overview', project_id=p.id) }}" class="btn btn-sm btn-primary">Overview</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" style="text-align:center;">پروژه‌ای با این مشخصات یافت نشد.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

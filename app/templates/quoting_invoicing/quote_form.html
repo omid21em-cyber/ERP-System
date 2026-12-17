@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}ایجاد پیش‌فاکتور جدید{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>ایجاد پیش‌فاکتور جدید</h2>
+        <p style="color: var(--text-muted);">شماره پیشنهادی: <code>{{ suggested_number }}</code></p>
+    </div>
+    <a href="{{ url_for('quoting_invoicing.index') }}" class="btn btn-secondary">بازگشت به فهرست</a>
+</div>
+
+<div class="card">
+    <div class="card-header">مشخصات اصلی، تخفیف، مالیات و قلم اولیه</div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('quoting_invoicing.create_quote') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>پروژه مرتبط *</label>
+                    <select name="project_id" required>
+                        <option value="">انتخاب پروژه...</option>
+                        {% for p in projects %}
+                            <option value="{{ p.id }}" {% if preselected_project_id == p.id|string %}selected{% endif %}>
+                                {{ p.code }} - {{ p.title }} ({{ p.contact_name }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>گزارش بازدید مرتبط (اختیاری)</label>
+                    <select name="survey_id">
+                        <option value="">بدون ارتباط با بازدید خاص</option>
+                        {% for s in surveys %}
+                            <option value="{{ s.id }}" {% if preselected_survey_id == s.id|string %}selected{% endif %}>
+                                بازدید #{{ s.id }} - پروژه {{ s.project.code if s.project else '' }} ({{ s.estimated_capacity or 'بدون ظرفیت' }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>عنوان پیش‌فاکتور</label>
+                    <input type="text" name="title" placeholder="مثلاً پیش‌فاکتور اجرای سیستم خورشیدی">
+                </div>
+
+                <div class="form-group">
+                    <label>تاریخ اعتبار (میلادی YYYY-MM-DD)</label>
+                    <input type="date" name="valid_until">
+                </div>
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>نوع تخفیف کل</label>
+                    <select name="discount_type">
+                        <option value="amount">مبلغ ثابت</option>
+                        <option value="percent">درصدی (%)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>مقدار تخفیف کل</label>
+                    <input type="text" name="discount_value" value="0">
+                </div>
+                <div class="form-group">
+                    <label>نرخ مالیات / ارزش افزوده (%)</label>
+                    <input type="text" name="tax_rate" value="10">
+                </div>
+            </div>
+
+            {% if preselected_survey_id %}
+            <div class="form-group">
+                <label class="checkbox-item">
+                    <input type="checkbox" name="import_from_survey" value="1" checked>
+                    <span>وارد کردن خودکار اقلام ثبت‌شده در گزارش بازدید #{{ preselected_survey_id }} به این پیش‌فاکتور</span>
+                </label>
+            </div>
+            {% endif %}
+
+            <hr style="margin: 16px 0; border: 0; border-top: 1px solid var(--border-color);">
+            <h4 style="margin-bottom: 10px;">افزودن قلم اولیه (اختیاری — در صفحه جزئیات نیز می‌توانید اقلام متعدد اضافه کنید)</h4>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>انتخاب از کاتالوگ کالا/خدمات</label>
+                    <select name="initial_catalog_item_id">
+                        <option value="">-- انتخاب آزاد یا از کاتالوگ --</option>
+                        {% for c in catalog_items %}
+                            <option value="{{ c.id }}">{{ c.code }} - {{ c.name }} (قیمت پایه: {{ "{:,.0f}".format(c.base_price) }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>عنوان قلم (در صورت ثبت آزاد یا تغییر نام)</label>
+                    <input type="text" name="initial_item_name" placeholder="نام کالا یا خدمت">
+                </div>
+                <div class="form-group">
+                    <label>مقدار / تعداد</label>
+                    <input type="text" name="initial_qty" value="1">
+                </div>
+                <div class="form-group">
+                    <label>واحد</label>
+                    <input type="text" name="initial_unit" placeholder="عدد / متر / دستگاه">
+                </div>
+                <div class="form-group">
+                    <label>قیمت واحد (خالی = قیمت کاتالوگ یا ۰)</label>
+                    <input type="text" name="initial_unit_price" placeholder="مثلاً 15000000">
+                </div>
+                <div class="form-group">
+                    <label>تخفیف ردیف</label>
+                    <input type="text" name="initial_item_discount" value="0">
+                </div>
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>یادداشت داخلی / توضیح پیش‌فاکتور</label>
+                    <textarea name="notes" rows="2"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>شرایط و ملاحظات مالی / تحویل</label>
+                    <textarea name="terms_and_conditions" rows="2"></textarea>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">ثبت و ادامه در صفحه پیش‌فاکتور</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

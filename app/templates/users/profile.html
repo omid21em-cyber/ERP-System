@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}پروفایل کاربر — {{ target_user.full_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>پروفایل کاربر: {{ target_user.full_name }} ({{ target_user.username }})</h2>
+    <div style="display:flex; gap:8px;">
+        {% if current_user.has_permission('users.edit') %}
+            <a href="{{ url_for('users.edit_user', user_id=target_user.id) }}" class="btn btn-primary">ویرایش اطلاعات</a>
+        {% endif %}
+        {% if current_user.has_permission('roles.manage') %}
+            <a href="{{ url_for('roles.user_direct_permissions', user_id=target_user.id) }}" class="btn btn-secondary">مجوزهای مستقیم</a>
+        {% endif %}
+        <a href="{{ url_for('users.list_users') }}" class="btn btn-secondary">بازگشت</a>
+    </div>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-header">اطلاعات فردی و تماس</div>
+        <div class="card-body">
+            <p><strong>نام کامل:</strong> {{ target_user.full_name }}</p>
+            <p><strong>سن (محاسبه خودکار):</strong> {{ age if age is not none else '—' }}</p>
+            <p><strong>کد ملی:</strong> {{ target_user.national_id or '—' }}</p>
+            <p><strong>موبایل:</strong> {{ target_user.mobile or '—' }}</p>
+            <p><strong>ایمیل:</strong> {{ target_user.email or '—' }}</p>
+            <p><strong>نشانی:</strong> {{ target_user.address or '—' }}</p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">اطلاعات شغلی و وضعیت حساب</div>
+        <div class="card-body">
+            <p><strong>دپارتمان:</strong> {{ target_user.department.name if target_user.department else '—' }}</p>
+            <p><strong>سمت شغلی:</strong> {{ target_user.job_title.title if target_user.job_title else '—' }}</p>
+            <p><strong>کد پرسنلی:</strong> {{ target_user.employee_code or '—' }}</p>
+            <p><strong>وضعیت حساب:</strong> <span class="badge badge-info">{{ target_user.status }}</span></p>
+            <p><strong>آخرین ورود:</strong> {{ target_user.last_login_at | jalali }}</p>
+            <p><strong>نقش‌ها:</strong>
+                {% for r in target_user.roles %}
+                    <span class="badge badge-success">{{ r.name }}</span>
+                {% endfor %}
+            </p>
+        </div>
+    </div>
+</div>
+
+{% if current_user.has_permission('users.edit') and target_user.id != current_user.id %}
+<div class="card">
+    <div class="card-header">عملیات امنیتی و مدیریتی حساب</div>
+    <div class="card-body" style="display:flex; flex-wrap:wrap; gap:16px; align-items:flex-end;">
+        <form method="POST" action="{{ url_for('users.toggle_status', user_id=target_user.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if target_user.status == 'active' %}
+                <button type="submit" class="btn btn-warning">غیرفعال کردن حساب و لغو نشست‌ها</button>
+            {% else %}
+                <button type="submit" class="btn btn-primary">فعال‌سازی مجدد حساب</button>
+            {% endif %}
+        </form>
+
+        <form method="POST" action="{{ url_for('users.reset_password', user_id=target_user.id) }}" style="display:flex; gap:8px; align-items:center;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="password" name="new_password" minlength="8" placeholder="رمز عبور جدید (حداقل ۸ کاراکتر)" required style="padding:7px 10px; border:1px solid #cbd5e1; border-radius:6px;">
+            <button type="submit" class="btn btn-secondary">بازنشانی رمز عبور</button>
+        </form>
+
+        {% if current_user.has_permission('users.delete') %}
+        <form method="POST" action="{{ url_for('users.delete_user', user_id=target_user.id) }}" onsubmit="return confirm('آیا از حذف فیزیکی این کاربر اطمینان دارید؟');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-danger">حذف فیزیکی کاربر</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}
