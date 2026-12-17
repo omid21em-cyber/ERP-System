@@ -1,0 +1,215 @@
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..0b9b331
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,9 @@
++# development | production
++APP_ENV=development
++# python -c "import secrets; print(secrets.token_hex(32))"
++SECRET_KEY=
++DATABASE_URL=postgresql://postgres:postgres@localhost:5432/erp_db
++FLASK_DEBUG=0
++HOST=127.0.0.1
++PORT=5000
++TRUSTED_PROXY_COUNT=0
+diff --git a/DEPLOYMENT_GUIDE.md b/DEPLOYMENT_GUIDE.md
+index 72b8fd2..99b68b8 100644
+--- a/DEPLOYMENT_GUIDE.md
++++ b/DEPLOYMENT_GUIDE.md
+@@ -13,9 +13,10 @@ cp .env.example .env
+ 2. مقدار `DATABASE_URL` و `SECRET_KEY` را در فایل `.env` تنظیم کنید.
+ 3. دستورات مهاجرت و مقداردهی اولیه نقش‌ها و مجوزها را اجرا کنید:
+ ```bash
+-flask db migrate -m "Phase 9 ops and deployment updates"
+ flask db upgrade
+-flask seed-rbac
++flask seed-init      # کاربر admin و تنظیمات اولیه
++flask seed-rbac      # بعد از seed-init اجرا شود
++flask seed-master
+ flask check-system
+ ```
+ 
+@@ -24,7 +25,7 @@ flask check-system
+ ```bash
+ python run.py
+ ```
+-- **محیط تولید با Gunicorn:**
++- **محیط تولید با Gunicorn:** ابتدا در `.env` مقدار `APP_ENV=production` و یک `SECRET_KEY` تصادفی تنظیم کنید. کوکی امن فعال می‌شود و دسترسی باید از طریق HTTPS باشد. پشت Nginx مقدار `TRUSTED_PROXY_COUNT=1` بگذارید.
+ ```bash
+ gunicorn -w 4 -b 0.0.0.0:8000 "run:app"
+ ```
+diff --git a/app/__init__.py b/app/__init__.py
+index 31c9d9d..9967677 100644
+--- a/app/__init__.py
++++ b/app/__init__.py
+@@ -3,15 +3,29 @@ from datetime import timedelta
+ import click
+ from flask import Flask, session, redirect, url_for, request, flash
+ from flask_login import current_user, logout_user
+-from app.config import Config
++from werkzeug.middleware.proxy_fix import ProxyFix
++from app.config import Config, CONFIG_MAP, ProductionConfig
+ from app.extensions import db, migrate, login_manager, csrf
+ from app.utils.jalali import to_jalali_str, utc_now
+ 
+ 
+-def create_app(config_class=Config):
++def create_app(config_class=None):
++    if config_class is None:
++        env_name = os.getenv("APP_ENV") or os.getenv("FLASK_ENV") or "default"
++        config_class = CONFIG_MAP.get(env_name.strip().lower())
++        if config_class is None:
++            raise RuntimeError(f"Unknown APP_ENV: {env_name}")
++
+     app = Flask(__name__)
+     app.config.from_object(config_class)
+ 
++    if issubclass(config_class, ProductionConfig) and app.config["SECRET_KEY"] in ("", Config.DEFAULT_SECRET_KEY):
++        raise RuntimeError("SECRET_KEY must be set in production.")
++
++    proxies = app.config["TRUSTED_PROXY_COUNT"]
++    if proxies > 0:
++        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
++
+     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+ 
+     db.init_app(app)
+diff --git a/app/config.py b/app/config.py
+index 814dd74..16f6024 100644
+--- a/app/config.py
++++ b/app/config.py
+@@ -10,7 +10,10 @@ class Config:
+     APP_VERSION = "1.0.0-final"
+     ENV_NAME = os.getenv("FLASK_ENV", os.getenv("APP_ENV", "development"))
+ 
+-    SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key-erp-2026")
++    DEFAULT_SECRET_KEY = "dev-secret-key-erp-2026"
++    SECRET_KEY = os.getenv("SECRET_KEY", DEFAULT_SECRET_KEY)
++    # Number of reverse proxies (e.g. Nginx) in front of the app
++    TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", "0"))
+     SQLALCHEMY_DATABASE_URI = os.getenv(
+         "DATABASE_URL",
+         "postgresql://postgres:postgres@localhost:5432/erp_db"
+diff --git a/app/modules/auth/routes.py b/app/modules/auth/routes.py
+index ecc3928..7ca5283 100644
+--- a/app/modules/auth/routes.py
++++ b/app/modules/auth/routes.py
+@@ -1,4 +1,5 @@
+ from flask import Blueprint, render_template, request, redirect, url_for, flash
++from urllib.parse import urlsplit
+ from flask_login import login_required, current_user
+ from app.extensions import db
+ from app.modules.auth.services import (
+@@ -12,6 +13,16 @@ from app.modules.core.services import log_audit
+ auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
+ 
+ 
++def _is_safe_next(target: str) -> bool:
++    """Allow only relative paths on this site."""
++    if not target or not target.startswith("/") or target.startswith("//"):
++        return False
++    if "\\" in target or any(ord(ch) < 32 for ch in target):
++        return False
++    parts = urlsplit(target)
++    return not parts.scheme and not parts.netloc
++
++
+ @auth_bp.route("/login", methods=["GET", "POST"])
+ def login():
+     if current_user.is_authenticated:
+@@ -30,7 +41,7 @@ def login():
+                 return redirect(url_for("auth.change_password"))
+             flash(msg, "success")
+             next_page = request.args.get("next")
+-            return redirect(next_page or url_for("core.dashboard"))
++            return redirect(next_page if _is_safe_next(next_page) else url_for("core.dashboard"))
+         else:
+             flash(msg, "danger")
+ 
+diff --git a/app/modules/auth/services.py b/app/modules/auth/services.py
+index 146dedf..d50c3d1 100644
+--- a/app/modules/auth/services.py
++++ b/app/modules/auth/services.py
+@@ -33,7 +33,7 @@ def record_login_history(username: str, result: str, user_id: int = None):
+         user_id=user_id,
+         username_entered=username,
+         result=result,
+-        ip_address=request.headers.get("X-Forwarded-For", request.remote_addr),
++        ip_address=request.remote_addr,
+         user_agent=(request.user_agent.string or "")[:255],
+     )
+     db.session.add(entry)
+@@ -102,6 +102,7 @@ def authenticate_user(username: str, password: str, captcha_input: str = None):
+     # If lock expired, clear lock timestamp and enforce password change upon next successful login
+     if user.locked_until and now >= user.locked_until:
+         user.locked_until = None
++        user.failed_login_attempts = 0
+         if user.status == "locked":
+             user.status = "active"
+         user.force_password_change_after_unlock = True
+@@ -152,7 +153,7 @@ def authenticate_user(username: str, password: str, captcha_input: str = None):
+     new_session = UserSession(
+         user_id=user.id,
+         session_token=token,
+-        ip_address=request.headers.get("X-Forwarded-For", request.remote_addr),
++        ip_address=request.remote_addr,
+         user_agent=(request.user_agent.string or "")[:255],
+         last_activity_at=now,
+         max_expires_at=now + timedelta(minutes=max_duration),
+diff --git a/app/modules/core/services.py b/app/modules/core/services.py
+index d1446fc..0f15600 100644
+--- a/app/modules/core/services.py
++++ b/app/modules/core/services.py
+@@ -52,7 +52,7 @@ def log_audit(
+     user = actor if actor is not None else (current_user if current_user and current_user.is_authenticated else None)
+     ip = None
+     try:
+-        ip = request.headers.get("X-Forwarded-For", request.remote_addr)
++        ip = request.remote_addr
+     except RuntimeError:
+         ip = "system"
+ 
+diff --git a/app/modules/tasks/routes.py b/app/modules/tasks/routes.py
+index 727dbf7..aae5290 100644
+--- a/app/modules/tasks/routes.py
++++ b/app/modules/tasks/routes.py
+@@ -33,7 +33,8 @@ def list_tasks():
+         "project_id": request.args.get("project_id", "").strip(),
+         "scope": request.args.get("scope", "").strip(),
+     }
+-    tasks = filter_tasks(**filters, current_user_id=current_user.id)
++    service_args = {k: v for k, v in filters.items() if k != "q"}
++    tasks = filter_tasks(search=filters["q"], **service_args, current_user_id=current_user.id)
+     users = User.query.filter_by(status="active").order_by(User.first_name, User.last_name).all()
+     projects = Project.query.filter(Project.is_archived.is_(False)).order_by(Project.id.desc()).all()
+ 
+diff --git a/requirements.txt b/requirements.txt
+index 1788891..c427aed 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1,5 +1,6 @@
+ Flask==3.0.3
+ Flask-SQLAlchemy==3.1.1
++SQLAlchemy>=2.0,<2.1
+ Flask-Migrate==4.0.7
+ Flask-Login==0.6.3
+ Flask-WTF==1.2.1
+diff --git a/run.py b/run.py
+index f61366d..226314c 100644
+--- a/run.py
++++ b/run.py
+@@ -1,6 +1,12 @@
++import os
++
+ from app import create_app
+ 
+ app = create_app()
+ 
+ if __name__ == "__main__":
+-    app.run(host="0.0.0.0", port=5000, debug=True)
++    app.run(
++        host=os.getenv("HOST", "127.0.0.1"),
++        port=int(os.getenv("PORT", "5000")),
++        debug=os.getenv("FLASK_DEBUG", "0") == "1",
++    )
